@@ -113,6 +113,10 @@ def main() -> int:
     settings = load_settings()
     localization.apply(app, settings.language)
     theme.apply(app, settings.theme)
+
+    from ui import anim
+
+    anim.set_enabled(settings.animations)
     app.setWindowIcon(make_app_icon())
 
     window = MainWindow(settings)
@@ -120,6 +124,7 @@ def main() -> int:
         window.showMinimized()
     else:
         window.show()
+        anim.fade_in_window(window)
     log.info("Janela principal aberta. Registo em %s", log_path)
     code = app.exec()
     log.info("SafeOti terminado (código %s).", code)

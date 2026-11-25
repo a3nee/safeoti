@@ -9,11 +9,9 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
-    QListWidget,
     QListWidgetItem,
     QMainWindow,
     QMessageBox,
-    QStackedWidget,
     QStatusBar,
     QVBoxLayout,
     QWidget,
@@ -22,7 +20,7 @@ from PySide6.QtWidgets import (
 from core import __version__, admin
 from core.i18n import tr
 from core.settings import Settings
-from ui import icons, workers
+from ui import anim, icons, workers
 from ui.common import (
     button,
     confirm,
@@ -35,12 +33,14 @@ from ui.common import (
 from ui.pages.cleaner_page import CleanerPage
 from ui.pages.dashboard import DashboardPage
 from ui.pages.diskspace_page import DiskSpacePage
+from ui.pages.fps_page import FpsPage
 from ui.pages.gaming_page import GamingPage
 from ui.pages.health_page import HealthPage
 from ui.pages.processes_page import ProcessesPage
 from ui.pages.programs_page import ProgramsPage
 from ui.pages.settings_page import SettingsPage
 from ui.pages.startup_page import StartupPage
+from ui.pages.tweaks_page import TweaksPage
 from ui.workers import MonitorWorker, start_task
 
 log = logging.getLogger("safeoti.ui.main")
@@ -53,6 +53,8 @@ NAV_ITEMS = [
     ("Processos", "processos"),
     ("Programas", "programas"),
     ("Modo Gaming", "gaming"),
+    ("FPS Máximo", "fps"),
+    ("Otimizações", "otimizacoes"),
     ("Saúde", "saude"),
     ("Definições", "definicoes"),
 ]
@@ -106,13 +108,19 @@ class MainWindow(QMainWindow):
         brand_row.addWidget(logo, 0, Qt.AlignVCenter)
         brand_row.addLayout(brand_text, 1)
         side_layout.addLayout(brand_row)
-        side_layout.addSpacing(22)
+        side_layout.addSpacing(16)
+
+        from ui.signature import PulseCard
+
+        self.pulse = PulseCard()
+        side_layout.addWidget(self.pulse)
+        side_layout.addSpacing(12)
 
         menu_label = QLabel(tr("MENU"))
         menu_label.setObjectName("NavCaption")
         side_layout.addWidget(menu_label)
 
-        self.nav = QListWidget()
+        self.nav = anim.AnimatedNav()
         self.nav.setObjectName("Nav")
         self.nav.setFocusPolicy(Qt.NoFocus)
         self.nav.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -167,7 +175,7 @@ class MainWindow(QMainWindow):
         root.addWidget(sidebar)
 
         # Páginas
-        self.stack = QStackedWidget()
+        self.stack = anim.AnimatedStack()
         self.stack.setObjectName("Stack")
         self.dashboard = DashboardPage(self.settings.monitor_interval_ms)
         self.cleaner = CleanerPage()
@@ -176,6 +184,8 @@ class MainWindow(QMainWindow):
         self.processes = ProcessesPage()
         self.programs = ProgramsPage()
         self.gaming = GamingPage(self.settings.gaming_close_apps)
+        self.fps = FpsPage()
+        self.tweaks = TweaksPage()
         self.health = HealthPage()
         self.settings_page = SettingsPage(self.settings)
         # A ordem tem de seguir NAV_ITEMS.
@@ -187,6 +197,8 @@ class MainWindow(QMainWindow):
             self.processes,
             self.programs,
             self.gaming,
+            self.fps,
+            self.tweaks,
             self.health,
             self.settings_page,
         ]
@@ -196,7 +208,7 @@ class MainWindow(QMainWindow):
             page.status_message.connect(self._show_status)
         root.addWidget(self.stack, 1)
 
-        self.nav.currentRowChanged.connect(self.stack.setCurrentIndex)
+        self.nav.currentRowChanged.connect(self.stack.slide_to)
         self.nav.setCurrentRow(0)
         self.gaming.open_settings.connect(
             lambda: self.nav.setCurrentRow(self._pages.index(self.settings_page))
@@ -218,6 +230,7 @@ class MainWindow(QMainWindow):
     def _start_monitor(self) -> None:
         self.monitor = MonitorWorker(self.settings.monitor_interval_ms)
         self.monitor.snapshot.connect(self.dashboard.update_snapshot)
+        self.monitor.snapshot.connect(lambda snap: self.pulse.set_load(snap.cpu_total))
         self.monitor.failed.connect(self._on_monitor_failed)
         self.monitor.start()
 
@@ -256,6 +269,7 @@ class MainWindow(QMainWindow):
                 tr("Tema aplicado.") if theme_changed else tr("Idioma guardado."),
                 "\n\n".join(notes),
             )
+        anim.set_enabled(settings.animations)
         self.settings = settings
         self.gaming.set_apps(settings.gaming_close_apps)
         if interval_changed:

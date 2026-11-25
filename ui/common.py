@@ -169,6 +169,9 @@ class StatCard(QFrame):
         layout.addWidget(self.value)
         layout.addWidget(self.subtitle)
         layout.addStretch(1)
+        from ui.anim import HoverLift
+
+        self._lift = HoverLift(self)
 
     def set_values(self, value: str, subtitle: str = "") -> None:
         self.value.setText(value)
@@ -185,8 +188,13 @@ def page_header(title: str, subtitle: str) -> QWidget:
     subtitle_label = QLabel(subtitle)
     subtitle_label.setObjectName("PageSubtitle")
     subtitle_label.setWordWrap(True)
+    from ui.signature import TitleMark
+
     layout.addWidget(title_label)
+    layout.addWidget(TitleMark())
+    layout.addSpacing(2)
     layout.addWidget(subtitle_label)
+    widget.subtitle_label = subtitle_label  # para páginas que atualizam o subtítulo
     return widget
 
 
@@ -218,10 +226,16 @@ class StatusLine(QLabel):
         super().__init__(parent)
         self.setObjectName("StatusLine")
         self.setWordWrap(True)
+        from ui.anim import FadeIn
+
+        self._fade = FadeIn(self)
 
     def set_message(self, text: str, kind: str = "info") -> None:
+        changed = bool(text) and text != self.text()
         self.setProperty("kind", kind)
         self.setText(text)
+        if changed:
+            self._fade.play()
         self.style().unpolish(self)
         self.style().polish(self)
 

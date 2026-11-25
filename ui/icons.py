@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import os
+import sys
 from functools import lru_cache
+from typing import Optional
 
 from PySide6.QtCore import QByteArray, QRectF, Qt
-from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPixmap
+from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPainterPath, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 
 from ui import theme
@@ -34,7 +37,9 @@ _PATHS = {
     "disco": '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 14.5h17"/><circle cx="16.5" cy="17" r=".6"/><path d="M7 17h5"/>',
     "programas": '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><path d="M16.75 13.5v6.5M13.5 16.75h6.5"/>',
     "saude": '<path d="M3 12h4l2-5 4 10 2-5h6"/>',
-    "bateria": '<rect x="3" y="7.5" width="16" height="9" rx="2"/><path d="M21 10.5v3"/><path d="M6.5 10.5v3M9.5 10.5v3"/>',
+    "fps": '<path d="M13 3L5 13.5h6L10 21l8-10.5h-6z"/>',
+    "otimizacoes": '<path d="M5.2 17.5a8.5 8.5 0 1 1 13.6 0"/><path d="M12 14l4-5.5"/><circle cx="12" cy="14" r="1.3"/>',
+    "bateria":'<rect x="3" y="7.5" width="16" height="9" rx="2"/><path d="M21 10.5v3"/><path d="M6.5 10.5v3M9.5 10.5v3"/>',
     "transferir": '<path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19.5h14"/>',
     "lixo": '<path d="M4.5 7h15"/><path d="M9.5 7V5h5v2"/><path d="M6.5 7l1 12.5h9l1-12.5"/>',
     "abrir": '<path d="M13.5 4.5h6v6"/><path d="M19.5 4.5l-8 8"/><path d="M18 14v4.5a1 1 0 0 1-1 1H5.5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1H10"/>',
@@ -89,8 +94,16 @@ def nav_icon(name: str, size: int = 18) -> QIcon:
     return result
 
 
+@lru_cache(maxsize=1)
+def _logo_art() -> Optional[QImage]:
+    """Desenho do logótipo (ui/logo.png: branco sobre transparente), ou None se faltar."""
+    base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    image = QImage(os.path.join(base, "ui", "logo.png"))
+    return None if image.isNull() else image
+
+
 def logo_pixmap(size: int = 32) -> QPixmap:
-    """Logótipo: quadrado preto arredondado com escudo branco."""
+    """Logótipo: quadrado preto arredondado com o escudo branco de ui/logo.png."""
     scale = 2
     full = size * scale
     pm = QPixmap(full, full)
@@ -100,9 +113,17 @@ def logo_pixmap(size: int = 32) -> QPixmap:
     path = QPainterPath()
     path.addRoundedRect(QRectF(0, 0, full, full), full * 0.26, full * 0.26)
     painter.fillPath(path, QColor("#000000"))
-    renderer = QSvgRenderer(QByteArray(_svg("escudo", WHITE, 2.0)))
-    margin = full * 0.2
-    renderer.render(painter, QRectF(margin, margin, full - 2 * margin, full - 2 * margin))
+    art = _logo_art()
+    if art is not None:
+        painter.setRenderHint(QPainter.SmoothPixmapTransform)
+        margin = full * 0.13
+        inner = int(round(full - 2 * margin))
+        scaled = art.scaled(inner, inner, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+        painter.drawImage(QRectF(margin, margin, inner, inner), scaled)
+    else:  # sem ui/logo.png: escudo de linha desenhado em código
+        renderer = QSvgRenderer(QByteArray(_svg("escudo", WHITE, 2.0)))
+        margin = full * 0.2
+        renderer.render(painter, QRectF(margin, margin, full - 2 * margin, full - 2 * margin))
     painter.end()
     pm.setDevicePixelRatio(scale)
     return pm

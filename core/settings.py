@@ -92,6 +92,7 @@ class Settings:
     language: str = "pt"  # código de core.i18n.LANGUAGES
     check_updates: bool = True  # procurar novas versões ao abrir
     skipped_version: str = ""  # versão que o utilizador mandou ignorar
+    animations: bool = True  # transições e movimento na interface
 
     def validate(self) -> "Settings":
         """Corrige valores inválidos (por exemplo, editados à mão no JSON)."""
@@ -116,6 +117,7 @@ class Settings:
         if self.language not in available_languages():
             self.language = "pt"
         self.check_updates = bool(self.check_updates)
+        self.animations = bool(self.animations)
         self.skipped_version = str(self.skipped_version or "").strip()[:40]
         return self
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import os
 from collections import deque
 from typing import Deque, Dict, List, Optional
 
@@ -24,6 +25,8 @@ from core.i18n import tr
 from core.monitor import DiskUsage, Snapshot
 from core.utils import format_bytes, format_rate
 from ui import theme
+from ui.anim import AnimatedValue
+from ui.signature import LoadRings, load_sentence, rings_legend
 from ui.common import PAGE_MARGINS, PAGE_SPACING, PageBase, StatCard, fmt_number, page_header, section_label
 
 HISTORY_SECONDS = 60
@@ -44,16 +47,23 @@ class MiniBar(QWidget):
     def __init__(self, height: int = 6, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self._value = 0.0
+        self._target = 0.0
         self._alert = False
+        self._anim = AnimatedValue(self, self._show_value)
         self.setFixedHeight(height)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
 
     def set_value(self, value: float, alert: bool = False) -> None:
         value = max(0.0, min(100.0, float(value)))
-        if abs(value - self._value) > 0.05 or alert != self._alert:
-            self._value = value
+        if abs(value - self._target) > 0.05 or alert != self._alert:
+            self._target = value
             self._alert = alert
+            self._anim.set(value)
             self.update()
+
+    def _show_value(self, value: float) -> None:
+        self._value = value
+        self.update()
 
     def sizeHint(self) -> QSize:  # noqa: N802
         return QSize(120, self.height())
@@ -200,6 +210,15 @@ def _legend(items) -> str:
     return "&nbsp;&nbsp;&nbsp;&nbsp;".join(parts)
 
 
+def _system_disk(disks: List[DiskUsage]) -> Optional[DiskUsage]:
+    """Disco onde está o Windows (ou o primeiro, se não se encontrar)."""
+    drive = os.environ.get("SystemDrive", "C:").upper()
+    for disk in disks:
+        if disk.mountpoint.upper().startswith(drive):
+            return disk
+    return disks[0] if disks else None
+
+
 # --------------------------------------------------------------------------- #
 # Página
 # --------------------------------------------------------------------------- #
@@ -234,7 +253,19 @@ class DashboardPage(PageBase):
         layout = QVBoxLayout(content)
         layout.setContentsMargins(*PAGE_MARGINS)
         layout.setSpacing(PAGE_SPACING)
-        layout.addWidget(page_header(tr("Painel"), tr("Estado do sistema em tempo real.")))
+        # Cabeçalho: título à esquerda, anéis de carga e legenda à direita
+        hero = QHBoxLayout()
+        hero.setSpacing(18)
+        self._header = page_header(tr("Painel"), tr("Estado do sistema em tempo real."))
+        hero.addWidget(self._header, 1)
+        self.rings_legend = QLabel("")
+        self.rings_legend.setObjectName("RingsLegend")
+        self.rings_legend.setTextFormat(Qt.RichText)
+        self.rings = LoadRings()
+        self.rings.setToolTip(tr("Anéis de carga: processador (fora), memória (meio) e ocupação do disco do sistema (dentro)."))
+        hero.addWidget(self.rings_legend, 0, Qt.AlignVCenter)
+        hero.addWidget(self.rings, 0, Qt.AlignVCenter)
+        layout.addLayout(hero)
 
         # Cartões de resumo
         self.cards_grid = QGridLayout()
@@ -422,6 +453,12 @@ class DashboardPage(PageBase):
             tr("{used} de {total}", used=format_bytes(snap.ram_used), total=format_bytes(snap.ram_total)),
         )
         self.ram_bar.set_value(snap.ram_percent)
+        system_disk = _system_disk(snap.disks)
+        disk_percent = system_disk.percent if system_disk else 0.0
+        disk_name = system_disk.mountpoint.rstrip("\\") if system_disk else ""
+        self.rings.set_values(snap.cpu_total, snap.ram_percent, disk_percent)
+        self.rings_legend.setText(rings_legend(snap.cpu_total, snap.ram_percent, disk_percent, disk_name))
+        self._header.subtitle_label.setText(load_sentence(snap.cpu_total, snap.ram_percent))
         self.card_disk.set_values(format_rate(snap.disk_read_bps), tr("Escrita {rate}", rate=format_rate(snap.disk_write_bps)))
         self.card_net.set_values(format_rate(snap.net_down_bps), tr("Upload {rate}", rate=format_rate(snap.net_up_bps)))
 

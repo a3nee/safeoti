@@ -24,6 +24,7 @@ if exist "dist\SafeOti-Setup.exe" del /q "dist\SafeOti-Setup.exe"
     --workpath build\setup ^
     --specpath build ^
     --add-data "%~dp0dist\SafeOti.exe;payload" ^
+    --add-data "%~dp0ui\logo.png;ui" ^
     --exclude-module tkinter ^
     --exclude-module PyQt5 ^
     --exclude-module PyQt6 ^
@@ -45,6 +46,10 @@ if errorlevel 1 (
     echo [ERRO] A compilacao do instalador falhou.
     exit /b 1
 )
+
+echo A assinar dist\SafeOti-Setup.exe (certificado autoassinado de teste) ...
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0installer\sign.ps1" "dist\SafeOti-Setup.exe"
+if errorlevel 1 echo [AVISO] Nao foi possivel assinar o instalador; continua sem assinatura.
 
 echo.
 echo Concluido: dist\SafeOti-Setup.exe

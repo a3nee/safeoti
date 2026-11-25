@@ -1,0 +1,15 @@
+{
+  "PULSO": "PULSE",
+  "calmo": "calm",
+  "ativo": "active",
+  "acelerado": "racing",
+  "O pulso acompanha o processador: bate mais depressa quando o PC trabalha mais.": "The pulse follows the processor: it beats faster when the PC works harder.",
+  "Anéis de carga: processador (fora), memória (meio) e ocupação do disco do sistema (dentro).": "Load rings: processor (outer), memory (middle) and system disk usage (inner).",
+  "Disco {nome}": "Disk {nome}",
+  "Disco": "Disk",
+  "processador": "processor",
+  "memória": "memory",
+  "Tudo calmo: o PC tem folga.": "All calm: the PC has headroom.",
+  "A trabalhar: {what} a {value} %.": "Working: {what} at {value} %.",
+  "Sob carga: {what} a {value} %.": "Under load: {what} at {value} %."
+}

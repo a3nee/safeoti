@@ -80,6 +80,7 @@ if errorlevel 1 (
     --icon build\SafeOti.ico ^
     --add-data "ui\styles.qss;ui" ^
     --add-data "ui\check.svg;ui" ^
+    --add-data "ui\logo.png;ui" ^
     --add-data "ui\arrow-up.svg;ui" ^
     --add-data "ui\arrow-down.svg;ui" ^
     --add-data "i18n\en.json;i18n" ^
@@ -99,6 +100,10 @@ if errorlevel 1 (
     echo [ERRO] A compilacao falhou. Veja as mensagens acima.
     exit /b 1
 )
+
+echo A assinar dist\SafeOti.exe (certificado autoassinado de teste) ...
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0installer\sign.ps1" "dist\SafeOti.exe"
+if errorlevel 1 echo [AVISO] Nao foi possivel assinar o executavel; continua sem assinatura.
 
 echo.
 echo Concluido: dist\SafeOti.exe

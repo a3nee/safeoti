@@ -11,7 +11,9 @@ Aplicação desktop para Windows 10/11 que limpa, monitoriza e otimiza o PC. Int
 | **Arranque** | Programas que iniciam com o Windows (chaves `Run` de HKCU/HKLM, incluindo WOW6432Node, e pastas de arranque do utilizador e comum). Ativar/desativar usa as chaves `StartupApproved`, como o Gestor de Tarefas: nada é apagado. |
 | **Processos** | Nome, PID, CPU %, RAM e utilizador, atualizado a cada 2 s sem perder a seleção nem o scroll. Ordenação por coluna, pesquisa, terminar com confirmação e abrir a pasta do executável. |
 | **Modo Gaming** | Guarda o plano de energia atual e muda para Desempenho máximo (se existir) ou Alto desempenho; fecha as apps da lista; opcionalmente dá prioridade Alta ao jogo. Ao desativar repõe o plano e a prioridade. |
-| **Definições** | Lista de apps a fechar no Modo Gaming, intervalo de atualização do monitor, iniciar com o Windows. Guardadas em `%APPDATA%\SafeOti\settings.json`. |
+| **FPS Máximo** | Perfil persistente de otimizações para jogos: plano Desempenho máximo (criado se estiver oculto), Modo de Jogo ligado, Game DVR e transparências desligados, prioridade do agendador multimédia para jogos, Power Throttling desligado, paragem temporária de serviços (SysMain, WSearch, DiagTrack), HAGS opcional e placa gráfica de alto desempenho por jogo. Mostra o que já está aplicado no PC e repõe os valores anteriores ao desativar. |
+| **Otimizações** | Dezoito definições do Windows aplicadas e repostas uma a uma, com um botão **Otimização completa** que aplica de uma vez todas as recomendadas que ainda faltam: atalhos de acessibilidade desligados, Edge fora do segundo plano, destaques da pesquisa, histórico de atividade, relatórios de erros, experiências personalizadas e pedidos de opinião desligados, menus sem atraso, programas de arranque sem espera, animações de janelas desligadas, encerramento mais rápido, sugestões e apps promovidas desligadas, pesquisa sem resultados da web, Widgets desligados, apps da Store paradas em segundo plano, atualizações sem partilha com outros PCs, telemetria no mínimo e ID de publicidade desligado. Mostra o que já está em vigor no PC. |
+| **Definições** | Lista de apps a fechar no Modo Gaming, intervalo de atualização do monitor, tema, idioma, animações (podem ser desligadas), iniciar com o Windows. Guardadas em `%APPDATA%\SafeOti\settings.json`. |
 
 ### Segurança
 
@@ -79,6 +81,8 @@ SafeOti/
 │   ├── admin.py         # administrador, reinício elevado, ponto de restauro
 │   ├── cleaner.py       # análise e limpeza
 │   ├── gaming.py        # Modo Gaming (powercfg, apps, prioridade)
+│   ├── fps.py           # Perfil FPS Máximo (powercfg, registo, serviços; reversível)
+│   ├── tweaks.py        # Otimizações do PC (registo; cada uma reversível)
 │   ├── monitor.py       # métricas do sistema
 │   ├── processes.py     # lista e término seguro de processos
 │   ├── settings.py      # definições JSON e log
@@ -86,6 +90,8 @@ SafeOti/
 │   └── utils.py         # comandos sem consola, formatação
 ├── ui/
 │   ├── main_window.py   # barra lateral e páginas
+│   ├── anim.py          # animações (transição de páginas, menu, barras, sombras)
+│   ├── signature.py     # identidade visual: pulso do PC, traço dos títulos, anéis de carga
 │   ├── common.py        # diálogos e widgets partilhados
 │   ├── icons.py         # ícones de linha (SVG) e logótipo, desenhados em código
 │   ├── workers.py       # QThreads (tarefas, monitor, processos)
@@ -102,4 +108,6 @@ SafeOti/
 - **Cache do Windows Update:** o serviço Windows Update não é parado. Ficheiros em uso por uma atualização em curso são ignorados.
 - **Browsers:** feche-os antes de limpar a cache para libertar mais espaço.
 - **Temperaturas:** o Windows não expõe sensores ao `psutil`. A app tenta a zona térmica ACPI por WMI e esconde a secção se não houver dados.
+- **FPS Máximo:** ao contrário do Modo Gaming, altera valores do registo do Windows. Cada valor anterior fica em `%APPDATA%\SafeOti\fps_state.json` e só os valores que o SafeOti mudou são repostos. O ganho de FPS depende do PC e do jogo; algumas otimizações exigem administrador e reiniciar o PC. Não pode ser ativado ao mesmo tempo que o Modo Gaming (ambos mudam o plano de energia).
+- **Otimizações:** cada valor anterior fica em `%APPDATA%\SafeOti\tweaks_state.json` e só é reposto o que o SafeOti mudou. Não tocam em nenhum valor usado pelo FPS Máximo, por isso os dois podem estar ativos em simultâneo. Nove exigem administrador; algumas só ficam em vigor depois de terminar sessão ou reiniciar. As que são políticas do Windows fazem as Definições mostrar "gerido pela sua organização" enquanto estiverem aplicadas.
 - **Plano "Alto desempenho" oculto:** em alguns portáteis com Modern Standby o plano não está disponível. Nesse caso o Modo Gaming avisa e mantém o plano atual.

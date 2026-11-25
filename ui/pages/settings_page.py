@@ -163,6 +163,9 @@ class SettingsPage(PageBase):
         lang_row.addWidget(self.lang_combo)
         lang_row.addStretch(1)
         look_layout.addLayout(lang_row)
+        self.chk_animations = QCheckBox(tr("Animações (transições entre páginas e movimento suave)"))
+        self.chk_animations.setToolTip(tr("Desligue para uma interface sem movimento, por exemplo num PC mais lento."))
+        look_layout.addWidget(self.chk_animations)
         look_info = QLabel(tr("O tema muda logo ao guardar. O novo idioma aplica-se ao reabrir o SafeOti."))
         look_info.setObjectName("MutedLabel")
         look_info.setWordWrap(True)
@@ -239,6 +242,7 @@ class SettingsPage(PageBase):
         self.theme_combo.setCurrentIndex(max(0, self.theme_combo.findData(settings.theme)))
         self.lang_combo.setCurrentIndex(max(0, self.lang_combo.findData(settings.language)))
         self.chk_updates.setChecked(bool(settings.check_updates))
+        self.chk_animations.setChecked(bool(settings.animations))
         checked = self._autostart_actual if self._autostart_actual is not None else settings.start_with_windows
         self.chk_autostart.setChecked(bool(checked))
         self.status.set_message("")
@@ -303,6 +307,7 @@ class SettingsPage(PageBase):
             theme=self.theme_combo.currentData(),
             language=self.lang_combo.currentData(),
             check_updates=self.chk_updates.isChecked(),
+            animations=self.chk_animations.isChecked(),
         ).validate()
 
         wanted_autostart = new.start_with_windows
