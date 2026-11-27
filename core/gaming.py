@@ -214,6 +214,10 @@ def activate(options: GamingOptions) -> GamingReport:
         raise GamingError(tr("O Modo Gaming já está ativo."))
     if not IS_WINDOWS:
         raise GamingError(tr("O Modo Gaming só está disponível no Windows."))
+    from . import fps  # importação tardia: o fps importa este módulo
+
+    if fps.is_active():
+        raise GamingError(tr("Desative primeiro o FPS Máximo ou o perfil ativo: os dois alteram o plano de energia."))
 
     report = GamingReport(active=True)
     state: dict = {"active": True, "activated_at": time.strftime("%Y-%m-%d %H:%M:%S"), "changes": []}

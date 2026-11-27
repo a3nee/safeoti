@@ -161,6 +161,14 @@ class GamingPage(PageBase):
             widget.style().polish(widget)
         self._options_frame.setEnabled(not self._active)
 
+    def sync_state(self) -> None:
+        """Relê o estado depois de alterações feitas noutras páginas (por exemplo, nos Perfis)."""
+        if self._worker is not None and self._worker.isRunning():
+            return
+        self._active = gaming.is_active()
+        self._refresh_ui()
+        self._refresh_plan()
+
     def _refresh_plan(self) -> None:
         if self._plan_worker is not None and self._plan_worker.isRunning():
             return

@@ -236,6 +236,11 @@ class AnimatedNav(QListWidget):
         super().showEvent(event)
         self._snap()
 
+    def scrollContentsBy(self, dx: int, dy: int) -> None:  # noqa: N802
+        # Em janelas baixas a lista desliza; o destaque acompanha o item.
+        super().scrollContentsBy(dx, dy)
+        self._snap()
+
     def paintEvent(self, event) -> None:  # noqa: N802
         if not self._pill.isEmpty():
             painter = QPainter(self.viewport())

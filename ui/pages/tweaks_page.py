@@ -213,6 +213,11 @@ class TweaksPage(PageBase):
         self.recheck_btn.setEnabled(True)
         self.summary_label.setText(tr("Não foi possível verificar o estado atual: {message}", message=message))
 
+    def sync_state(self) -> None:
+        """Relê o estado depois de alterações feitas noutras páginas (por exemplo, nos Perfis)."""
+        if not self._busy():
+            self._refresh_status()
+
     # -------------------------------------------------------------- ações --
     def _busy(self) -> bool:
         return self._worker is not None and self._worker.isRunning()

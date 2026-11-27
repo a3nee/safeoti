@@ -105,6 +105,16 @@ QPushButton#SidebarGhost {
 }
 QPushButton#SidebarGhost:hover { background-color: #f0f0f0; color: #111111; }
 QPushButton#SidebarGhost:disabled { color: #b5b5b5; background: transparent; }
+QPushButton#SidebarProfile {
+    background-color: #e8f5e9;
+    border: none;
+    color: #2e7d32;
+    text-align: left;
+    padding: 7px 10px;
+    border-radius: 9px;
+    font-weight: 600;
+}
+QPushButton#SidebarProfile:hover { background-color: #f0f0f0; color: #111111; }
 
 /* ---------------- Títulos ---------------- */
 QLabel#PageTitle {
@@ -185,6 +195,64 @@ QLabel#GamingState {
 }
 QLabel#GamingState[active="true"] {
     color: #000000;
+}
+
+/* ---------------- Perfis ---------------- */
+QFrame#ProfileCard {
+    background-color: #ffffff;
+    border: 1px solid #ececec;
+    border-radius: 16px;
+}
+QFrame#ProfileCard:hover { border-color: #c9c9c9; }
+QFrame#ProfileCard:focus { border-color: #8a8a8a; }
+QFrame#ProfileCard[selected="true"] { border-color: #111111; background-color: #fafafa; }
+QFrame#ProfileCard QLabel { border: none; background: transparent; }
+QFrame#ProfileCard QLabel#ProfileIcon {
+    background-color: #f3f3f3;
+    border-radius: 12px;
+}
+QFrame#ProfileCard QLabel#ProfileIcon[selected="true"] { background-color: #111111; }
+QLabel#ProfileName {
+    font-size: 12pt;
+    font-weight: 700;
+    color: #000000;
+}
+QFrame#ProfileCard QLabel#ProfileBadge {
+    background-color: #111111;
+    color: #ffffff;
+    border-radius: 9px;
+    padding: 2px 9px;
+    font-size: 8pt;
+    font-weight: 700;
+}
+QFrame#ProfileCard QLabel#ProfileChip {
+    background-color: #f3f3f3;
+    color: #5c5c5c;
+    border-radius: 9px;
+    padding: 3px 10px;
+    font-size: 8pt;
+    font-weight: 600;
+}
+QFrame#ProfileCard QLabel#ProfileChip[ok="true"] { background-color: #e8f5e9; color: #2e7d32; }
+QLabel#ProfileDetailTitle {
+    font-size: 15pt;
+    font-weight: 700;
+    color: #000000;
+}
+QLabel#ProfileDescription { color: #3d3d3d; }
+QFrame#ProfileGameBox {
+    background-color: #f5f5f5;
+    border: none;
+    border-radius: 12px;
+}
+QFrame#Card QFrame#ProfileGameBox QLabel#ProfileGameText { color: #333333; font-size: 9pt; }
+QFrame#Card QLabel#ProfilePlan { color: #111111; }
+QFrame#Card QLabel#ProfileTip {
+    background-color: #fff8e1;
+    color: #3d3d3d;
+    border-radius: 10px;
+    padding: 9px 12px;
+    font-size: 9pt;
 }
 
 /* ---------------- Aviso de administrador ---------------- */
@@ -407,6 +475,7 @@ QScrollBar::handle:horizontal {
 }
 QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }
 QScrollBar::add-page, QScrollBar::sub-page { background: none; }
+QListWidget#Nav QScrollBar:vertical { width: 6px; margin: 2px 0; }
 
 /* ---------------- Diálogos e menus ---------------- */
 QMessageBox, QDialog { background-color: #ffffff; }

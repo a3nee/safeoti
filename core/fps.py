@@ -57,6 +57,9 @@ class RegSetting:
     value: object
     kind: int = REG_DWORD
     absent_ok: bool = False  # valor inexistente = predefinição do Windows já é a desejada
+    # Ao repor um valor que não existia, apaga também até N chaves do caminho
+    # (da mais funda para cima) se tiverem ficado vazias.
+    cleanup_levels: int = 0
 
 
 @dataclass(frozen=True)
@@ -75,6 +78,10 @@ class Tweak:
 class FpsOptions:
     tweaks: List[str] = field(default_factory=list)
     game_exe: str = ""
+    # Otimizações adicionais só de registo (por exemplo, as de um jogo num perfil).
+    extra: List["Tweak"] = field(default_factory=list)
+    # Quem ativou: "" = página FPS Máximo; senão, o id do perfil (página Perfis).
+    owner: str = ""
 
 
 @dataclass
@@ -207,6 +214,22 @@ def reg_delete(root: str, path: str, name: str) -> None:
         pass
 
 
+def reg_delete_empty_key(root: str, path: str) -> bool:
+    """Apaga a chave só se não tiver valores nem subchaves. Devolve True se já não existir."""
+    try:
+        with winreg.OpenKey(_root(root), path, 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as key:
+            subkeys, values, _modified = winreg.QueryInfoKey(key)
+        if subkeys or values:
+            return False
+        winreg.DeleteKeyEx(_root(root), path, winreg.KEY_WOW64_64KEY, 0)
+        return True
+    except FileNotFoundError:
+        return True
+    except OSError:
+        log.debug("Não foi possível apagar a chave vazia %s\\%s", root, path, exc_info=True)
+        return False
+
+
 def _broadcast_setting_change(area: str) -> None:
     """Avisa as janelas abertas de que uma definição mudou (efeito imediato, sem terminar sessão)."""
     if not IS_WINDOWS or not area:
@@ -252,6 +275,8 @@ def _apply_settings(settings: Tuple[RegSetting, ...], saved: dict) -> int:
         if previous is not None:
             entry["value"] = _encode(previous[0])
             entry["kind"] = previous[1]
+        elif setting.cleanup_levels:
+            entry["cleanup_levels"] = setting.cleanup_levels
         reg_write(setting.root, setting.path, setting.name, setting.value, setting.kind)
         entries.append(entry)
     if not entries:
@@ -267,7 +292,16 @@ def _revert_settings(saved: dict) -> None:
             reg_write(entry["root"], entry["path"], entry["name"], _decode(entry.get("value")), int(entry["kind"]))
         else:
             reg_delete(entry["root"], entry["path"], entry["name"])
+            _cleanup_keys(entry["root"], entry["path"], int(entry.get("cleanup_levels") or 0))
         entries.pop()
+
+
+def _cleanup_keys(root: str, path: str, levels: int) -> None:
+    """Apaga as chaves vazias que ficaram para trás (nunca uma chave com conteúdo)."""
+    for _ in range(max(0, levels)):
+        if not path or not reg_delete_empty_key(root, path):
+            return
+        path = path.rpartition("\\")[0]
 
 
 # --------------------------------------------------------------------------- #
@@ -379,7 +413,7 @@ def _revert_services(saved: dict) -> List[str]:
 # --------------------------------------------------------------------------- #
 # Jogo (placa gráfica dedicada)
 # --------------------------------------------------------------------------- #
-def _game_setting(game_exe: str) -> RegSetting:
+def game_setting(game_exe: str) -> RegSetting:
     return RegSetting("HKCU", GAME_GPU_KEY, os.path.normpath(game_exe), GAME_GPU_VALUE, REG_SZ)
 
 
@@ -400,6 +434,12 @@ def load_state() -> dict:
 
 def is_active() -> bool:
     return bool(load_state().get("active"))
+
+
+def owner() -> str:
+    """Id do perfil que ativou o FPS Máximo ("" se foi a página FPS Máximo ou se está desativado)."""
+    state = load_state()
+    return str(state.get("owner") or "") if state.get("active") else ""
 
 
 def _tweak_ok(tweak: Tweak) -> bool:
@@ -460,8 +500,10 @@ def activate(options: FpsOptions, admin_check: Callable[[], bool] = is_admin) ->
     elevated = admin_check()
     report = FpsReport(active=True)
     state: dict = {"active": True, "activated_at": time.strftime("%Y-%m-%d %H:%M:%S"), "tweaks": {}}
+    if options.owner:
+        state["owner"] = options.owner
     write_json_state(STATE_FILE, state)
-    log.info("Perfil FPS: a ativar %s", sorted(wanted))
+    log.info("Perfil FPS: a ativar %s", sorted(wanted | {t.id for t in options.extra}))
 
     tweaks = [t for t in all_tweaks() if t.id in wanted]
     if game_exe:
@@ -469,8 +511,9 @@ def activate(options: FpsOptions, admin_check: Callable[[], bool] = is_admin) ->
             GAME_TWEAK_ID,
             tr("Placa gráfica de alto desempenho para {game}", game=os.path.basename(game_exe)),
             "",
-            settings=(_game_setting(game_exe),),
+            settings=(game_setting(game_exe),),
         ))
+    tweaks.extend(options.extra)
 
     for tweak in tweaks:
         if tweak.needs_admin and not elevated:

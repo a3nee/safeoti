@@ -5,10 +5,12 @@ from __future__ import annotations
 import logging
 
 from PySide6.QtCore import QSize, Qt, QTimer
+from PySide6.QtGui import QFontMetrics
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QListWidget,
     QListWidgetItem,
     QMainWindow,
     QMessageBox,
@@ -17,7 +19,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from core import __version__, admin
+from core import __version__, admin, profiles
 from core.i18n import tr
 from core.settings import Settings
 from ui import anim, icons, workers
@@ -37,6 +39,7 @@ from ui.pages.fps_page import FpsPage
 from ui.pages.gaming_page import GamingPage
 from ui.pages.health_page import HealthPage
 from ui.pages.processes_page import ProcessesPage
+from ui.pages.profiles_page import ProfilesPage
 from ui.pages.programs_page import ProgramsPage
 from ui.pages.settings_page import SettingsPage
 from ui.pages.startup_page import StartupPage
@@ -47,6 +50,7 @@ log = logging.getLogger("safeoti.ui.main")
 
 NAV_ITEMS = [
     ("Painel", "painel"),
+    ("Perfis", "perfis"),
     ("Limpeza", "limpeza"),
     ("Espaço em disco", "disco"),
     ("Arranque", "arranque"),
@@ -123,13 +127,15 @@ class MainWindow(QMainWindow):
         self.nav = anim.AnimatedNav()
         self.nav.setObjectName("Nav")
         self.nav.setFocusPolicy(Qt.NoFocus)
-        self.nav.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        # Com 13 páginas a lista pode não caber em janelas baixas: aí aparece uma barra fina.
+        self.nav.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.nav.setVerticalScrollMode(QListWidget.ScrollPerPixel)
         self.nav.setIconSize(QSize(18, 18))
         self.nav.setCursor(Qt.PointingHandCursor)
         for name, icon_name in NAV_ITEMS:
             item = QListWidgetItem(icons.nav_icon(icon_name), tr(name))
-            item.setSizeHint(QSize(200, 42))
+            item.setSizeHint(QSize(200, 36))
             self.nav.addItem(item)
         side_layout.addWidget(self.nav, 1)
 
@@ -161,6 +167,12 @@ class MainWindow(QMainWindow):
             relaunch.setToolTip(tr("Reinicia o SafeOti com privilégios de administrador."))
             relaunch.clicked.connect(lambda: request_admin_relaunch(self))
             footer_layout.addWidget(relaunch)
+        # Atalho para o perfil ativo (só aparece com um perfil ligado)
+        self.profile_btn = button("", icon_name="perfis")
+        self.profile_btn.setObjectName("SidebarProfile")
+        self.profile_btn.setToolTip(tr("Abrir a página Perfis"))
+        self.profile_btn.setVisible(False)
+        footer_layout.addWidget(self.profile_btn)
         side_layout.addWidget(footer)
         side_layout.addSpacing(6)
 
@@ -178,6 +190,7 @@ class MainWindow(QMainWindow):
         self.stack = anim.AnimatedStack()
         self.stack.setObjectName("Stack")
         self.dashboard = DashboardPage(self.settings.monitor_interval_ms)
+        self.profiles = ProfilesPage()
         self.cleaner = CleanerPage()
         self.diskspace = DiskSpacePage()
         self.startup = StartupPage()
@@ -191,6 +204,7 @@ class MainWindow(QMainWindow):
         # A ordem tem de seguir NAV_ITEMS.
         self._pages = [
             self.dashboard,
+            self.profiles,
             self.cleaner,
             self.diskspace,
             self.startup,
@@ -208,12 +222,15 @@ class MainWindow(QMainWindow):
             page.status_message.connect(self._show_status)
         root.addWidget(self.stack, 1)
 
-        self.nav.currentRowChanged.connect(self.stack.slide_to)
+        self.nav.currentRowChanged.connect(self._on_page_changed)
         self.nav.setCurrentRow(0)
         self.gaming.open_settings.connect(
             lambda: self.nav.setCurrentRow(self._pages.index(self.settings_page))
         )
         self.settings_page.settings_saved.connect(self._on_settings_saved)
+        self.profile_btn.clicked.connect(lambda: self.nav.setCurrentRow(self._pages.index(self.profiles)))
+        self.profiles.profiles_changed.connect(self._update_profile_indicator)
+        self._update_profile_indicator()
 
         status = QStatusBar()
         status.setSizeGripEnabled(True)
@@ -222,6 +239,27 @@ class MainWindow(QMainWindow):
             self._show_status(tr("Pronto. A correr como administrador."))
         else:
             self._show_status(tr("Pronto. Algumas funções exigem privilégios de administrador."))
+
+    def _on_page_changed(self, index: int) -> None:
+        self.stack.slide_to(index)
+        if 0 <= index < len(self._pages):
+            # Perfis, FPS Máximo, Otimizações e Modo Gaming mexem nas mesmas definições:
+            # cada página relê o estado ao ser aberta para não mostrar informação antiga.
+            sync = getattr(self._pages[index], "sync_state", None)
+            if callable(sync):
+                sync()
+        self._update_profile_indicator()
+
+    def _update_profile_indicator(self) -> None:
+        profile_id = profiles.active_profile_id()
+        if profile_id:
+            name = profiles.profile_name(profile_id)
+            # A barra lateral tem largura fixa: nomes compridos ficam com "…" e o texto inteiro na dica.
+            self.profile_btn.ensurePolished()
+            metrics = QFontMetrics(self.profile_btn.font())
+            self.profile_btn.setText(metrics.elidedText(name, Qt.ElideRight, 130))
+            self.profile_btn.setToolTip(tr("Perfil ativo: {name}", name=name) + "\n" + tr("Abrir a página Perfis"))
+        self.profile_btn.setVisible(bool(profile_id))
 
     def _show_status(self, message: str) -> None:
         self.statusBar().showMessage(message, 15000)

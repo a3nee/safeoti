@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from core import admin, fps
+from core import admin, fps, profiles
 from core.fps import FpsOptions, FpsReport
 from core.i18n import tr
 from ui import theme
@@ -188,8 +188,19 @@ class FpsPage(PageBase):
         self._refresh_ui()
         self._refresh_status()
 
+    def _owner_name(self) -> str:
+        """Nome do perfil que ativou o FPS Máximo ("" se foi esta página)."""
+        owner = fps.owner() if self._active else ""
+        return profiles.profile_name(owner) if owner else ""
+
     def _refresh_ui(self) -> None:
-        if self._active:
+        owner = self._owner_name()
+        if self._active and owner:
+            self.state_label.setText(tr("FPS Máximo: ATIVO (perfil {name})", name=owner))
+            self.state_label.setProperty("active", True)
+            self.toggle_btn.setText(tr("Gerido na página Perfis"))
+            self.toggle_btn.setProperty("variant", "warning")
+        elif self._active:
             self.state_label.setText(tr("FPS Máximo: ATIVO"))
             self.state_label.setProperty("active", True)
             self.toggle_btn.setText(tr("Desativar FPS Máximo"))
@@ -243,8 +254,31 @@ class FpsPage(PageBase):
         if message:
             self.status.set_message(message)
 
+    def sync_state(self) -> None:
+        """Relê o estado depois de alterações feitas noutras páginas (por exemplo, nos Perfis)."""
+        if self._worker is not None and self._worker.isRunning():
+            return
+        active = fps.is_active()
+        if active != self._active:
+            self._active = active
+            self.changes.clear()
+            if active:
+                state = fps.load_state()
+                self._show_changes(state.get("changes", []), state.get("warnings", []),
+                                   header=tr("Ativo desde {date}", date=state.get("activated_at", "?")))
+        self._refresh_ui()
+        self._refresh_status()
+
     def _toggle(self) -> None:
         if self._worker is not None and self._worker.isRunning():
+            return
+        owner = self._owner_name()
+        if owner:
+            # Desligar só esta parte deixaria o perfil a meio; o perfil repõe tudo de uma vez.
+            self.status.set_message(
+                tr("Foi o perfil {name} que ativou o FPS Máximo. Desative-o na página Perfis.", name=owner),
+                "warning",
+            )
             return
         if self._active:
             self._set_busy(True, tr("A repor as definições anteriores…"))

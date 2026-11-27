@@ -43,6 +43,17 @@ _PATHS = {
     "transferir": '<path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19.5h14"/>',
     "lixo": '<path d="M4.5 7h15"/><path d="M9.5 7V5h5v2"/><path d="M6.5 7l1 12.5h9l1-12.5"/>',
     "abrir": '<path d="M13.5 4.5h6v6"/><path d="M19.5 4.5l-8 8"/><path d="M18 14v4.5a1 1 0 0 1-1 1H5.5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1H10"/>',
+    # Perfis (barra lateral) e um ícone por perfil.
+    "perfis": '<path d="M12 3.5l8.5 4.5-8.5 4.5-8.5-4.5z"/><path d="M3.5 12l8.5 4.5 8.5-4.5"/><path d="M3.5 16l8.5 4.5 8.5-4.5"/>',
+    "foguete": '<path d="M12 2.8c3.2 2.3 4.8 5.6 4.8 9.6l-2.3 3.1h-5l-2.3-3.1c0-4 1.6-7.3 4.8-9.6z"/>'
+               '<circle cx="12" cy="9.6" r="1.6"/><path d="M9.6 15.5L8 20.5l4-2 4 2-1.6-5"/>',
+    "alvo": '<circle cx="12" cy="12" r="7.5"/><path d="M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5"/><path d="M12 12h.01"/>',
+    "picareta": '<path d="M4 20L17 7"/><path d="M10.5 4.5Q19.5 4.5 19.5 13.5"/>',
+    "roblox": '<path d="M7.2 3.5l13.3 3.7-3.7 13.3L3.5 16.8z"/><path d="M10.75 9.75l3.5 1-1 3.5-3.5-1z"/>',
+    "carro": '<path d="M5.5 17.5h-2V13l2-5h13l2 5v4.5h-2"/><path d="M9.5 17.5h5"/><path d="M3.5 13h17"/>'
+             '<circle cx="7.5" cy="17.5" r="2"/><circle cx="16.5" cy="17.5" r="2"/>',
+    "corrida": '<circle cx="15.5" cy="4.5" r="1.8"/><path d="M7.5 10.5l3-2.5h3.5l2 3.5h3"/>'
+               '<path d="M14 8l-2.5 6 3 2.5-1 4.5"/><path d="M11.5 14l-2 3.5H5.5"/>',
 }
 
 MUTED = "#6b6b6b"
