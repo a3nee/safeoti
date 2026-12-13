@@ -1,13 +1,14 @@
 # SafeOti
 
-Aplicação desktop para Windows 10/11 que limpa, monitoriza e otimiza o PC. Interface em português de Portugal, com tema claro: fundo branco e detalhes a preto.
+Aplicação desktop para Windows 10/11 que limpa, monitoriza e otimiza o PC. Interface em português de Portugal (e inglês), com tema claro ou escuro: fundo cinzento muito claro, cartões brancos e detalhes a preto.
 
 ## Funcionalidades
 
 | Página | O que faz |
 | --- | --- |
 | **Painel** | CPU (total, por núcleo e frequência), RAM, espaço por unidade, velocidade de leitura/escrita por disco físico, rede em tempo real. Gráficos dos últimos 60 segundos. Temperaturas só aparecem se o sistema as disponibilizar. |
-| **Limpeza** | Temp do utilizador, Temp do Windows, cache de miniaturas, cache do Chrome/Edge/Firefox, cache do Windows Update e Reciclagem. "Analisar" mostra tamanho e número de ficheiros antes de apagar; "Limpar" pede confirmação e mostra o espaço libertado. |
+| **Limpeza** | Categorias agrupadas em Sistema (Temp do utilizador e do Windows, miniaturas, relatórios de erros, Windows Update), Browsers (Chrome, Edge, Firefox, Brave, Opera/Opera GX, Vivaldi), Apps e jogos (Discord, Steam, Epic Games Launcher, cache de shaders DirectX/NVIDIA/AMD/Intel) e Reciclagem. Apps que não estão instaladas aparecem como "Não instalado". A página analisa sozinha na primeira visita (as categorias em paralelo) e mostra num cartão de destaque quanto pode libertar, o total já libertado com o SafeOti e a data da última limpeza. Por omissão mantém os ficheiros temporários com menos de 24 horas (podem ser de um instalador a trabalhar). Antes de limpar avisa quais dos browsers/apps escolhidos estão abertos. |
+| **Espaço em disco** | Cartões com a ocupação de cada unidade e pastas escolhidas. A análise usa várias threads com partilha de trabalho (cerca de 1,5× a 2× mais rápida) e mostra quatro vistas: **Mapa** (treemap navegável, com caminho e duplo clique para entrar nas pastas), **Pastas** (árvore com % do pai), **Maiores ficheiros** (com data de alteração e filtro por tipo) e **Tipos de ficheiro** (vídeos, imagens, jogos, programas… com as extensões principais). O que se remove vai para a Reciclagem, nunca é apagado de vez sem o aviso do Windows. |
 | **Arranque** | Programas que iniciam com o Windows (chaves `Run` de HKCU/HKLM, incluindo WOW6432Node, e pastas de arranque do utilizador e comum). Ativar/desativar usa as chaves `StartupApproved`, como o Gestor de Tarefas: nada é apagado. |
 | **Processos** | Nome, PID, CPU %, RAM e utilizador, atualizado a cada 2 s sem perder a seleção nem o scroll. Ordenação por coluna, pesquisa, terminar com confirmação e abrir a pasta do executável. |
 | **Modo Gaming** | Guarda o plano de energia atual e muda para Desempenho máximo (se existir) ou Alto desempenho; fecha as apps da lista; opcionalmente dá prioridade Alta ao jogo. Ao desativar repõe o plano e a prioridade. |
@@ -93,10 +94,12 @@ SafeOti/
 │   ├── anim.py          # animações (transição de páginas, menu, barras, sombras)
 │   ├── signature.py     # identidade visual: pulso do PC, traço dos títulos, anéis de carga
 │   ├── common.py        # diálogos e widgets partilhados
+│   ├── widgets.py       # controlo segmentado, cartão de destaque, barras e linhas de duas linhas em tabelas
+│   ├── treemap.py       # mapa do espaço (treemap "squarified") da página Espaço em disco
 │   ├── icons.py         # ícones de linha (SVG) e logótipo, desenhados em código
 │   ├── workers.py       # QThreads (tarefas, monitor, processos)
-│   ├── styles.qss       # tema claro (branco e preto)
-│   ├── check.svg, arrow-up.svg, arrow-down.svg
+│   ├── styles.qss       # tema claro (o escuro é obtido em ui/theme.py)
+│   ├── check.svg, dash.svg, arrow-up.svg, arrow-down.svg
 │   └── pages/           # dashboard, cleaner_page, startup_page, processes_page, gaming_page, settings_page
 └── tests/
     └── test_core.py
@@ -106,7 +109,8 @@ SafeOti/
 
 - **Iniciar com o Windows:** como o executável pede administrador, o Windows não o arranca a partir da chave `Run`. O SafeOti cria uma tarefa agendada `SafeOti` (ao iniciar sessão, com privilégios mais elevados, 15 s de atraso). Para isso, a app tem de estar a correr como administrador.
 - **Cache do Windows Update:** o serviço Windows Update não é parado. Ficheiros em uso por uma atualização em curso são ignorados.
-- **Browsers:** feche-os antes de limpar a cache para libertar mais espaço.
+- **Browsers e apps:** feche-os antes de limpar a cache para libertar mais espaço; a Limpeza avisa quais estão abertos.
+- **Histórico de limpezas:** o total libertado e a data da última limpeza ficam em `%APPDATA%\SafeOti\cleaner_history.json`.
 - **Temperaturas:** o Windows não expõe sensores ao `psutil`. A app tenta a zona térmica ACPI por WMI e esconde a secção se não houver dados.
 - **FPS Máximo:** ao contrário do Modo Gaming, altera valores do registo do Windows. Cada valor anterior fica em `%APPDATA%\SafeOti\fps_state.json` e só os valores que o SafeOti mudou são repostos. O ganho de FPS depende do PC e do jogo; algumas otimizações exigem administrador e reiniciar o PC. Não pode ser ativado ao mesmo tempo que o Modo Gaming (ambos mudam o plano de energia).
 - **Otimizações:** cada valor anterior fica em `%APPDATA%\SafeOti\tweaks_state.json` e só é reposto o que o SafeOti mudou. Não tocam em nenhum valor usado pelo FPS Máximo, por isso os dois podem estar ativos em simultâneo. Nove exigem administrador; algumas só ficam em vigor depois de terminar sessão ou reiniciar. As que são políticas do Windows fazem as Definições mostrar "gerido pela sua organização" enquanto estiverem aplicadas.

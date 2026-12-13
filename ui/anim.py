@@ -96,7 +96,7 @@ class _PageTransition(QWidget):
         self._new = new
         self._direction = direction
         self._t = 0.0
-        self._background = theme.qcolor("#ffffff")
+        self._background = theme.qcolor("#f4f4f5")
         self.setAttribute(Qt.WA_OpaquePaintEvent, True)
 
     def set_progress(self, value) -> None:

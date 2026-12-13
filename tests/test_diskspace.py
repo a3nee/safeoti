@@ -82,6 +82,39 @@ class DiskSpaceScanTests(unittest.TestCase):
         self.assertEqual(result.root.size, 100)
         self.assertEqual(result.find_dir(os.path.join(self.root, "sub2")).size, 0)
 
+    def test_threads_give_same_result(self) -> None:
+        for i in range(30):
+            _write(os.path.join(self.root, f"many{i}", f"x{i}", "f.mp4"), 10 + i)
+        one = diskspace.scan(self.root, threads=1)
+        many = diskspace.scan(self.root, threads=4)
+        self.assertEqual((one.root.size, one.root.file_count, one.dir_count),
+                         (many.root.size, many.root.file_count, many.dir_count))
+        self.assertEqual([f.size for f in one.largest], [f.size for f in many.largest])
+        self.assertEqual(one.extensions, many.extensions)
+
+    def test_file_types_and_mtime(self) -> None:
+        _write(os.path.join(self.root, "video.MP4"), 700)
+        _write(os.path.join(self.root, "foto.jpg"), 40)
+        result = diskspace.scan(self.root)
+        types = {t.type_id: (t.size, t.count) for t in result.type_stats()}
+        self.assertEqual(types["video"], (700, 1))
+        self.assertEqual(types["image"], (40, 1))
+        self.assertEqual(types["other"], (6410, 5))  # os .bin
+        self.assertEqual(result.top_extensions("video"), [(".mp4", 700, 1)])
+        self.assertGreater(result.largest[0].mtime, 0)
+        self.assertEqual([f.name for f in result.largest_of("video")], ["video.MP4"])
+        self.assertEqual(len(result.largest_of("other")), 5)
+        self.assertIs(result.largest_of(""), result.largest)
+        self.assertEqual(diskspace.file_type("a.tar.gz"), "archive")
+        self.assertEqual(diskspace.file_type("sem_extensao"), "other")
+        result.remove_file(os.path.join(self.root, "video.MP4"), 700)
+        self.assertNotIn("video", {t.type_id for t in result.type_stats()})
+        self.assertEqual(result.largest_of("video"), [])
+        sub1 = result.find_dir(os.path.join(self.root, "sub1"))
+        inner = diskspace.scan(sub1.path, top_n=0).extensions
+        result.remove_dir(sub1, inner)
+        self.assertEqual({t.type_id: t.size for t in result.type_stats()}["other"], 400)
+
     def test_missing_root(self) -> None:
         with self.assertRaises(OSError):
             diskspace.scan(os.path.join(self.tmp, "nao_existe"))

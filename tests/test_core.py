@@ -7,6 +7,7 @@ import shutil
 import struct
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -95,6 +96,52 @@ class CleanerTests(unittest.TestCase):
             summary = cleaner.clean(["thumbnails"])
         self.assertEqual(summary.freed_bytes, 30)
         self.assertTrue(os.path.exists(os.path.join(explorer, "outro.db")))
+
+    def test_age_filter_keeps_recent_temp_files(self) -> None:
+        old = time.time() - 3 * 24 * 3600
+        for name in ("a.tmp", os.path.join("sub", "b.tmp")):
+            path = os.path.join(self.root, name)
+            os.utime(path, (old, old))
+        # user_temp tem o filtro de idade; com 24 h só os ficheiros "antigos" contam.
+        with mock.patch.object(cleaner, "_file_age_time", lambda st: st.st_mtime):
+            result = cleaner.scan(["user_temp"], min_age_hours=24)["user_temp"]
+            self.assertEqual((result.files, result.bytes), (2, 300))
+            self.assertEqual((result.recent_files, result.recent_bytes), (1, 300))
+            summary = cleaner.clean(["user_temp"], min_age_hours=24)
+        self.assertEqual(summary.freed_bytes, 300)
+        self.assertTrue(os.path.exists(os.path.join(self.root, "sub", "deep", "c.tmp")), "recentes ficam")
+
+    def test_age_filter_ignored_for_caches(self) -> None:
+        result = cleaner.scan(["chrome"], min_age_hours=24)["chrome"]
+        self.assertEqual(result.files, 3, "caches não têm filtro de idade")
+
+    def test_parallel_scan_keeps_requested_order_and_root_sizes(self) -> None:
+        ids = ["firefox", "user_temp", "chrome", "edge"]
+        results = cleaner.scan(ids)
+        self.assertEqual(list(results), ids)
+        for r in results.values():
+            self.assertEqual(r.bytes, 600)
+            self.assertEqual(r.root_sizes, {self.root: 600})
+
+    def test_categories_are_grouped_and_unique(self) -> None:
+        ids = [c.id for c in cleaner.CATEGORIES]
+        self.assertEqual(len(ids), len(set(ids)))
+        groups = {g for g, _ in cleaner.GROUPS}
+        for category in cleaner.CATEGORIES:
+            self.assertIn(category.group, groups)
+            self.assertTrue(cleaner.is_available(category.id))  # _targets_for aponta para self.root
+
+    def test_history_accumulates(self) -> None:
+        state = {}
+        with mock.patch("core.settings.read_json_state", lambda name: dict(state)), \
+                mock.patch("core.settings.write_json_state", lambda name, data: state.update(data)):
+            summary = cleaner.CleanSummary([cleaner.CategoryClean("user_temp", deleted_files=2, freed_bytes=500)])
+            cleaner.record_cleanup(summary)
+            history = cleaner.record_cleanup(summary)
+            self.assertEqual((history.total_freed, history.cleanups, history.last_freed), (1000, 2, 500))
+            self.assertGreater(cleaner.load_history().last_clean, 0)
+            cleaner.record_cleanup(cleaner.CleanSummary())  # limpeza vazia não conta
+            self.assertEqual(cleaner.load_history().cleanups, 2)
 
 
 class StartupApprovedTests(unittest.TestCase):

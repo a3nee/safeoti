@@ -51,6 +51,11 @@ DARK: Dict[str, str] = {
     "#e8f5e9": "#1f3321",
     "#b26a00": "#ffb74d",
     "#fff8e1": "#3a3120",
+    "#f3e3b5": "#5a4a26",
+    "#f4f4f5": "#121212",
+    "#e9e9ea": "#303030",
+    "#f7f7f8": "#242424",
+    "#b71c1c": "#e57373",
 }
 
 _HEX = re.compile(r"#[0-9a-fA-F]{6}\b")
@@ -101,7 +106,7 @@ def recolor(text: str) -> str:
     return _HEX.sub(lambda m: DARK.get(m.group(0).lower(), m.group(0)), text)
 
 
-def themed_asset_dir(ui_dir: str, names=("check.svg", "arrow-up.svg", "arrow-down.svg")) -> str:
+def themed_asset_dir(ui_dir: str, names=("check.svg", "dash.svg", "arrow-up.svg", "arrow-down.svg")) -> str:
     """Pasta com os SVG usados pelo QSS já recoloridos para o tema ativo.
 
     No tema claro é a própria pasta ui/. No escuro, os ficheiros são copiados
