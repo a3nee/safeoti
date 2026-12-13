@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
 from core import admin, fps, gaming, profiles
 from core.i18n import tr
 from core.profiles import GameInstall, Profile, ProfileReport
-from ui import icons, theme
+from ui import game_logos, icons, theme
 from ui.common import (
     PAGE_MARGINS,
     PAGE_SPACING,
@@ -70,6 +70,8 @@ class ProfileCard(QFrame):
         self.icon_tile.setFixedSize(46, 46)
         self.icon_tile.setAlignment(Qt.AlignCenter)
         self._icon = profile.icon
+        self._logo = None  # logótipo do jogo (ícone do executável), se houver
+        self._selected = False
         layout.addWidget(self.icon_tile, 0, Qt.AlignTop)
 
         text = QVBoxLayout()
@@ -103,10 +105,19 @@ class ProfileCard(QFrame):
         self.set_selected(False)
 
     def _paint_icon(self, selected: bool) -> None:
+        if self._logo is not None:
+            self.icon_tile.setPixmap(self._logo)
+            return
         color = theme.ON_LIME if selected else "#111111"
         self.icon_tile.setPixmap(icons.pixmap(self._icon, color, 24))
 
+    def set_logo(self, logo) -> None:
+        if logo is not self._logo:
+            self._logo = logo
+            self._paint_icon(self._selected)
+
     def set_selected(self, selected: bool) -> None:
+        self._selected = selected
         self.setProperty("selected", selected)
         self.icon_tile.setProperty("selected", selected)
         self._paint_icon(selected)
@@ -348,10 +359,19 @@ class ProfilesPage(PageBase):
         _repolish(self.state_label)
 
         for profile_id, card in self._cards.items():
+            card.set_logo(self._logo_for(self._by_id[profile_id], 34))
             card.set_selected(profile_id == self._selected)
             card.set_active(profile_id == self._active)
             card.set_chip(*self._chip_for(self._by_id[profile_id]))
         self._refresh_details()
+
+    def _logo_for(self, profile: Profile, size: int):
+        """Logótipo do jogo: imagem em ui/game_logos ou ícone do executável do jogo."""
+        if not profile.game:
+            return None
+        install = self._installs.get(profile.id)
+        paths = [self._custom_exe.get(profile.id, "")] + (list(install.paths) if install else [])
+        return game_logos.logo(profile.id, paths, size)
 
     def _chip_for(self, profile: Profile):
         if not profile.game:
@@ -368,7 +388,7 @@ class ProfilesPage(PageBase):
     def _refresh_details(self) -> None:
         profile = self._by_id[self._selected]
         busy = self._busy()
-        self.detail_icon.setPixmap(icons.pixmap(profile.icon, "#111111", 26))
+        self.detail_icon.setPixmap(self._logo_for(profile, 28) or icons.pixmap(profile.icon, "#111111", 26))
         self.detail_title.setText(profile.name)
         self.detail_description.setText(profile.description)
 

@@ -81,6 +81,7 @@ if errorlevel 1 (
     --add-data "ui\styles.qss;ui" ^
     --add-data "ui\check.svg;ui" ^
     --add-data "ui\dash.svg;ui" ^
+    --add-data "ui\game_logos;ui\game_logos" ^
     --add-data "ui\logo.png;ui" ^
     --add-data "ui\arrow-up.svg;ui" ^
     --add-data "ui\arrow-down.svg;ui" ^
