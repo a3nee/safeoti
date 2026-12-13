@@ -49,7 +49,8 @@ def _track(thread: QThread) -> None:
 
 
 def running_tasks() -> list:
-    return [t for t in _ACTIVE if isinstance(t, TaskWorker) and t.isRunning()]
+    """Tarefas do utilizador em curso (as de segundo plano, como atualizações, não contam)."""
+    return [t for t in _ACTIVE if isinstance(t, TaskWorker) and t.isRunning() and not t.background]
 
 
 def stop_all(timeout_ms: int = 5000) -> None:
@@ -74,6 +75,10 @@ class TaskWorker(QThread):
     succeeded = Signal(object)
     failed = Signal(str)
     cancelled = Signal()
+
+    # Tarefas de segundo plano (ex.: transferir uma atualização) não pedem
+    # confirmação ao fechar a app: são simplesmente canceladas.
+    background = False
 
     def __init__(self, fn: Callable[..., Any], *args: Any, with_progress: bool = False, **kwargs: Any) -> None:
         super().__init__()

@@ -5,10 +5,9 @@ from __future__ import annotations
 import logging
 from typing import Callable, Optional
 
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import QObject, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
-    QApplication,
     QDialog,
     QHBoxLayout,
     QLabel,
@@ -24,9 +23,6 @@ from ui.common import StatusLine, button, confirm, show_error, show_info
 from ui.workers import TaskWorker, start_task
 
 log = logging.getLogger("safeoti.ui.updater")
-
-_CHECK_RUNNING = False
-
 
 def _check_task():
     """Executa a verificação; devolve o resultado ou a UpdateError (mensagem limpa)."""
@@ -66,7 +62,7 @@ class UpdateDialog(QDialog):
     """Mostra a nova versão, as notas e permite transferir e instalar.
 
     Depois de ``exec()``: se ``install_now`` for True, ``downloaded_path`` tem o
-    instalador transferido e o utilizador aceitou fechar o SafeOti para o abrir.
+    instalador transferido e o utilizador aceitou reiniciar o SafeOti para o instalar.
     """
 
     def __init__(self, result: updater.CheckResult, settings=None,
@@ -228,9 +224,9 @@ class UpdateDialog(QDialog):
         if confirm(
             self,
             tr("Instalar atualização"),
-            tr("O SafeOti vai fechar para instalar a versão {versao}.", versao=self._release.version),
-            tr("O instalador abre a seguir. Fechar o SafeOti agora?"),
-            yes_text=tr("Fechar e instalar"),
+            tr("O SafeOti fecha, instala a versão {versao} e volta a abrir sozinho.", versao=self._release.version),
+            tr("Reiniciar o SafeOti agora?"),
+            yes_text=tr("Reiniciar e atualizar"),
             no_text=tr("Agora não"),
             danger=False,
         ):
@@ -257,100 +253,253 @@ class UpdateDialog(QDialog):
         super().closeEvent(event)
 
 
-def install_and_quit(parent: Optional[QWidget], path: str) -> bool:
-    """Fecha a janela principal (com as confirmações habituais) e abre o instalador.
-
-    Devolve False se o utilizador cancelar o fecho ou se o instalador não abrir.
-    """
-    window = parent.window() if parent is not None else None
-    if window is not None and window.isVisible() and not window.close():
-        return False  # o utilizador cancelou o fecho (operação em curso, Modo Gaming…)
-    try:
-        updater.launch_installer(path)
-    except (updater.UpdateError, OSError) as exc:
-        log.exception("Não foi possível abrir o instalador %s", path)
-        message = str(exc) if isinstance(exc, updater.UpdateError) else tr("Erro do sistema: {erro}", erro=exc)
-        show_error(None, tr("Atualização"), tr("Não foi possível abrir o instalador."), message)
-        return False
-    log.info("Instalador %s aberto; a terminar o SafeOti.", path)
-    QApplication.quit()
-    return True
-
-
 def show_update_dialog(parent: Optional[QWidget], result: updater.CheckResult, settings=None,
-                       on_settings_changed: Optional[Callable[[], None]] = None,
-                       on_install_ready: Optional[Callable[[str], None]] = None) -> None:
+                       on_settings_changed: Optional[Callable[[], None]] = None) -> str:
+    """Mostra a janela; devolve o caminho do instalador se o utilizador pediu para instalar já."""
     dialog = UpdateDialog(result, settings, on_settings_changed, parent)
     dialog.exec()
     path, install_now = dialog.downloaded_path, dialog.install_now
     dialog.deleteLater()
-    if install_now and path:
-        if on_install_ready is not None:
-            on_install_ready(path)
-        else:
-            install_and_quit(parent, path)
+    return path if install_now and path else ""
 
 
-def check_for_updates(parent: Optional[QWidget], settings, manual: bool,
-                      on_settings_changed: Optional[Callable[[], None]] = None, *,
-                      on_done: Optional[Callable[[], None]] = None,
-                      on_install_ready: Optional[Callable[[str], None]] = None) -> Optional[TaskWorker]:
-    """Procura uma nova versão em segundo plano.
+class UpdateManager(QObject):
+    """Atualizações a partir das GitHub Releases.
 
-    - ``manual=False`` (arranque): só faz algo se ``settings.check_updates`` for
-      True; fica em silêncio quando não há novidades, sem Internet ou em erro, e
-      respeita ``settings.skipped_version``.
-    - ``manual=True`` (botão "Procurar atualizações"): informa sempre o resultado.
-
-    ``on_settings_changed()`` (sem argumentos) é chamado depois de alterar
-    ``settings.skipped_version``; se for None, as definições são guardadas aqui.
-    ``on_done()`` é chamado quando a verificação termina (útil para reativar o botão).
-    Devolve o TaskWorker, ou None se já houver uma verificação em curso / estiver desativada.
+    - Procura ao abrir (4 s depois) e a cada 6 h, se ``settings.check_updates``.
+    - Com ``settings.auto_update`` (só no .exe compilado), transfere a nova versão
+      em segundo plano; fica "pronta" e é instalada quando o SafeOti fecha, ou já
+      com o botão "Reiniciar e atualizar" (o instalador volta a abrir o SafeOti).
+    - Sem atualização automática, mostra a janela "Atualização disponível".
+    - ``check(manual=True)`` (botões) informa sempre o resultado.
     """
-    global _CHECK_RUNNING
-    if not manual and settings is not None and not getattr(settings, "check_updates", True):
-        if on_done:
-            on_done()
-        return None
-    if _CHECK_RUNNING:
-        if on_done:
-            on_done()
-        return None
-    _CHECK_RUNNING = True
 
-    def finish() -> None:
-        global _CHECK_RUNNING
-        _CHECK_RUNNING = False
-        if on_done:
-            on_done()
+    IDLE, CHECKING, AVAILABLE, DOWNLOADING, READY = range(5)
 
-    def handle(result) -> None:
-        finish()
+    state_changed = Signal()
+    status_message = Signal(str)
+
+    def __init__(self, window: QWidget, settings_getter: Callable[[], object],
+                 on_settings_changed: Optional[Callable[[], None]] = None) -> None:
+        super().__init__(window)
+        self._window = window
+        self._settings = settings_getter
+        self._on_settings_changed = on_settings_changed
+        self.state = self.IDLE
+        self.progress = 0
+        self._result: Optional[updater.CheckResult] = None
+        self._ready_path = ""
+        self._worker: Optional[TaskWorker] = None
+        self._install_requested = False
+        self._relaunch = False
+        self._timer = QTimer(self)
+        self._timer.setInterval(updater.AUTO_CHECK_INTERVAL_MS)
+        self._timer.timeout.connect(lambda: self.check(manual=False))
+
+    # ------------------------------------------------------------ estado --
+    @property
+    def version(self) -> str:
+        release = self._result.release if self._result else None
+        return release.version if release else ""
+
+    @property
+    def busy(self) -> bool:
+        return self.state in (self.CHECKING, self.DOWNLOADING)
+
+    def auto_install_enabled(self) -> bool:
+        settings = self._settings()
+        return bool(getattr(settings, "auto_update", True)) and updater.is_frozen()
+
+    def _set_state(self, state: int) -> None:
+        self.state = state
+        self.state_changed.emit()
+
+    def _save_settings(self) -> None:
+        _save(self._settings(), self._on_settings_changed)
+
+    def _window_visible(self) -> bool:
+        return self._window.isVisible() and not self._window.isMinimized()
+
+    # ----------------------------------------------------------- procurar --
+    def start(self) -> None:
+        QTimer.singleShot(4000, lambda: self.check(manual=False))
+        self._timer.start()
+
+    def check(self, manual: bool, parent: Optional[QWidget] = None) -> None:
+        parent = parent or self._window
+        if self.state == self.CHECKING:
+            return
+        if self.state == self.DOWNLOADING:
+            if manual:
+                show_info(parent, tr("Procurar atualizações"),
+                          tr("A transferir o SafeOti {versao} em segundo plano ({pct}%).",
+                             versao=self.version, pct=self.progress))
+            return
+        if self.state == self.READY:
+            if manual:
+                self.prompt_install(parent)
+            return
+        settings = self._settings()
+        if not manual and not getattr(settings, "check_updates", True):
+            return
+        previous = self.state
+        self._set_state(self.CHECKING)
+        worker = start_task(
+            _check_task,
+            on_success=lambda result: self._on_checked(result, manual, parent, previous),
+            on_error=lambda message: self._on_checked(updater.UpdateError(message), manual, parent, previous),
+        )
+        worker.background = True
+        self._worker = worker
+
+    def _on_checked(self, result, manual: bool, parent: QWidget, previous: int) -> None:
+        self._worker = None
         if isinstance(result, Exception):
             log.info("Verificação de atualizações falhou: %s", result)
+            self._set_state(previous if previous == self.AVAILABLE else self.IDLE)
             if manual:
                 show_error(parent, tr("Procurar atualizações"), tr("Não foi possível procurar atualizações."), str(result))
             return
         if result.status == updater.STATUS_NO_RELEASES:
+            self._set_state(self.IDLE)
             if manual:
                 show_info(parent, tr("Procurar atualizações"), tr("Ainda não há versões publicadas."))
             return
-        skipped = getattr(settings, "skipped_version", "") if settings is not None else ""
+        settings = self._settings()
+        skipped = getattr(settings, "skipped_version", "") or ""
         if not updater.should_notify(result, skipped, manual):
+            self._set_state(self.IDLE)
             if manual:
                 show_info(parent, tr("Procurar atualizações"),
                           tr("Já tem a versão mais recente ({versao}).", versao=result.current))
             return
-        if manual and settings is not None and getattr(settings, "skipped_version", ""):
-            # Procurar manualmente volta a mostrar versões ignoradas; limpa a escolha.
-            settings.skipped_version = ""
-            _save(settings, on_settings_changed)
-        show_update_dialog(parent, result, settings, on_settings_changed, on_install_ready)
 
-    def handle_error(message: str) -> None:
-        finish()
-        log.warning("Verificação de atualizações falhou: %s", message)
+        self._result = result
+        self._set_state(self.AVAILABLE)
         if manual:
-            show_error(parent, tr("Procurar atualizações"), tr("Não foi possível procurar atualizações."), message)
+            if skipped:
+                # Procurar manualmente volta a mostrar versões ignoradas; limpa a escolha.
+                settings.skipped_version = ""
+                self._save_settings()
+            self.show_dialog(parent)
+            return
+        release = result.release
+        if self.auto_install_enabled() and release is not None and release.is_installer:
+            self._download()
+        elif self._window_visible():
+            self.show_dialog(parent)
+        else:
+            self.status_message.emit(tr("Está disponível o SafeOti {versao}.", versao=self.version))
 
-    return start_task(_check_task, on_success=handle, on_error=handle_error)
+    # -------------------------------------------------------- transferir --
+    def _download(self) -> None:
+        release = self._result.release if self._result else None
+        if release is None or self._worker is not None:
+            return
+        self.progress = 0
+        self._set_state(self.DOWNLOADING)
+        self.status_message.emit(tr("A transferir o SafeOti {versao} em segundo plano…", versao=release.version))
+        worker = start_task(
+            _download_task, release, with_progress=True,
+            on_success=self._on_downloaded,
+            on_error=lambda message: self._on_downloaded(updater.UpdateError(message)),
+            on_progress=self._on_progress,
+            on_cancel=lambda: self._on_downloaded(None),
+        )
+        worker.background = True
+        self._worker = worker
+
+    def _on_progress(self, pct: int, _message: str) -> None:
+        pct = max(0, min(100, int(pct)))
+        if pct != self.progress:
+            self.progress = pct
+            self.state_changed.emit()
+
+    def _on_downloaded(self, result) -> None:
+        self._worker = None
+        if result is None or isinstance(result, Exception):
+            if result is not None:
+                log.warning("Transferência automática falhou: %s", result)
+                self.status_message.emit(tr("Não foi possível transferir a atualização: {erro}", erro=result))
+            self._set_state(self.AVAILABLE)
+            return
+        self._ready_path = str(result)
+        self._set_state(self.READY)
+        log.info("Atualização %s pronta em %s", self.version, self._ready_path)
+        self.status_message.emit(
+            tr("O SafeOti {versao} está pronto: é instalado quando fechar a aplicação, ou já com \"Reiniciar e atualizar\".",
+               versao=self.version))
+
+    # ------------------------------------------------------------ ações --
+    def activate(self, parent: Optional[QWidget] = None) -> None:
+        """Botão da barra lateral: faz a ação certa para o estado atual."""
+        parent = parent or self._window
+        if self.state == self.READY:
+            self.prompt_install(parent)
+        elif self.state == self.AVAILABLE:
+            self.show_dialog(parent)
+        elif not self.busy:
+            self.check(manual=True, parent=parent)
+
+    def show_dialog(self, parent: Optional[QWidget] = None) -> None:
+        if self._result is None:
+            return
+        path = show_update_dialog(parent or self._window, self._result, self._settings(), self._save_settings)
+        if path:
+            self._ready_path = path
+            self._set_state(self.READY)
+            self.restart_and_install()
+        elif self.state == self.AVAILABLE and self._result.release is not None:
+            skipped = getattr(self._settings(), "skipped_version", "")
+            if skipped and skipped == self._result.release.version:
+                self._result = None
+                self._set_state(self.IDLE)
+
+    def prompt_install(self, parent: Optional[QWidget] = None) -> None:
+        if confirm(
+            parent or self._window,
+            tr("Instalar atualização"),
+            tr("O SafeOti fecha, instala a versão {versao} e volta a abrir sozinho.", versao=self.version),
+            tr("Reiniciar o SafeOti agora?"),
+            yes_text=tr("Reiniciar e atualizar"),
+            no_text=tr("Agora não"),
+            danger=False,
+        ):
+            self.restart_and_install()
+
+    def restart_and_install(self) -> None:
+        if not self._ready_path:
+            return
+        self._install_requested = True
+        self._relaunch = True
+        if not self._window.close():  # o utilizador cancelou (operação em curso, Modo Gaming…)
+            self._install_requested = False
+            self._relaunch = False
+
+    def on_app_closing(self) -> None:
+        """Chamado pela janela principal quando vai mesmo fechar."""
+        self._timer.stop()
+        if self._worker is not None:
+            self._worker.cancel()
+        if not self._ready_path or not (self._install_requested or self.auto_install_enabled()):
+            return
+        try:
+            updater.launch_installer(self._ready_path, update_mode=True, relaunch=self._relaunch)
+            log.info("Instalador %s aberto (reabrir: %s).", self._ready_path, self._relaunch)
+        except (updater.UpdateError, OSError) as exc:
+            log.exception("Não foi possível abrir o instalador %s", self._ready_path)
+            if self._install_requested:
+                message = str(exc) if isinstance(exc, updater.UpdateError) else tr("Erro do sistema: {erro}", erro=exc)
+                show_error(None, tr("Atualização"), tr("Não foi possível abrir o instalador."), message)
+
+    # ---------------------------------------------------------- textos --
+    def button_text(self) -> str:
+        if self.state == self.CHECKING:
+            return tr("A procurar atualizações…")
+        if self.state == self.DOWNLOADING:
+            return tr("A transferir {versao}… {pct}%", versao=self.version, pct=self.progress)
+        if self.state == self.READY:
+            return tr("Reiniciar e atualizar")
+        if self.state == self.AVAILABLE:
+            return tr("Atualizar para {versao}", versao=self.version)
+        return tr("Procurar atualizações")

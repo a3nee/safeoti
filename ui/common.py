@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 
 from core import admin
 from core.i18n import format_decimal, tr
+from ui import theme
 
 log = logging.getLogger("safeoti.ui")
 
@@ -133,7 +134,7 @@ class AdminNotice(QFrame):
         layout.setContentsMargins(14, 10, 10, 10)
         layout.setSpacing(10)
         icon_label = QLabel()
-        icon_label.setPixmap(pixmap("cadeado", "#111111", 16))
+        icon_label.setPixmap(pixmap("cadeado", theme.LIME, 16))
         icon_label.setFixedSize(18, 18)
         label = QLabel(text)
         label.setWordWrap(True)
@@ -149,11 +150,15 @@ class AdminNotice(QFrame):
 
 
 class StatCard(QFrame):
-    """Cartão com título, valor principal e linha secundária."""
+    """Cartão com título, valor principal e linha secundária.
 
-    def __init__(self, title: str, parent: Optional[QWidget] = None) -> None:
+    Com ``monitor=True`` é um mostrador grafite (valor a lima), a peça de
+    identidade do SafeOti para leituras em tempo real.
+    """
+
+    def __init__(self, title: str, parent: Optional[QWidget] = None, monitor: bool = False) -> None:
         super().__init__(parent)
-        self.setObjectName("Card")
+        self.setObjectName("Monitor" if monitor else "Card")
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(18, 16, 18, 16)
@@ -179,20 +184,29 @@ class StatCard(QFrame):
 
 
 def page_header(title: str, subtitle: str) -> QWidget:
+    """Cabeçalho de página: o traço de pulso com "SAFEOTI", o título grande e o subtítulo."""
     widget = QWidget()
     layout = QVBoxLayout(widget)
     layout.setContentsMargins(0, 0, 0, 8)
     layout.setSpacing(4)
+    from ui.signature import TitleMark
+
+    eyebrow_row = QHBoxLayout()
+    eyebrow_row.setContentsMargins(0, 0, 0, 0)
+    eyebrow_row.setSpacing(8)
+    eyebrow = QLabel("S A F E O T I")
+    eyebrow.setObjectName("PageEyebrow")
+    eyebrow_row.addWidget(TitleMark(), 0, Qt.AlignVCenter)
+    eyebrow_row.addWidget(eyebrow, 0, Qt.AlignVCenter)
+    eyebrow_row.addStretch(1)
     title_label = QLabel(title)
     title_label.setObjectName("PageTitle")
     subtitle_label = QLabel(subtitle)
     subtitle_label.setObjectName("PageSubtitle")
     subtitle_label.setWordWrap(True)
-    from ui.signature import TitleMark
 
+    layout.addLayout(eyebrow_row)
     layout.addWidget(title_label)
-    layout.addWidget(TitleMark())
-    layout.addSpacing(2)
     layout.addWidget(subtitle_label)
     widget.subtitle_label = subtitle_label  # para páginas que atualizam o subtítulo
     return widget
@@ -209,7 +223,7 @@ def button(text: str, variant: str = "", tooltip: str = "", icon_name: str = "")
     if icon_name:
         from ui.icons import icon
 
-        color = "#ffffff" if variant == "primary" else "#111111"
+        color = theme.ON_LIME if variant == "primary" else "#111111"
         btn.setIcon(icon(icon_name, color, 16))
     if variant:
         btn.setProperty("variant", variant)

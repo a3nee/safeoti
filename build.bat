@@ -102,9 +102,12 @@ if errorlevel 1 (
     exit /b 1
 )
 
+REM No GitHub Actions (CI=true) nao assina: o certificado de teste so existe neste PC.
+if /I "%CI%"=="true" goto :sem_assinatura
 echo A assinar dist\SafeOti.exe (certificado autoassinado de teste) ...
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0installer\sign.ps1" "dist\SafeOti.exe"
 if errorlevel 1 echo [AVISO] Nao foi possivel assinar o executavel; continua sem assinatura.
+:sem_assinatura
 
 echo.
 echo Concluido: dist\SafeOti.exe

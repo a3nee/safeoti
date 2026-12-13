@@ -250,5 +250,43 @@ class DownloadTests(unittest.TestCase):
         self.assertTrue(os.path.isfile(path))
 
 
+class LaunchTests(unittest.TestCase):
+    def test_installer_arguments(self):
+        self.assertEqual(updater.installer_arguments(True, True), "--update")
+        self.assertEqual(updater.installer_arguments(True, False), "--update --no-launch")
+        self.assertEqual(updater.installer_arguments(False, True), "")
+
+    def test_launch_setup_in_update_mode(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "SafeOti-Setup.exe")
+            open(path, "wb").close()
+            with mock.patch.object(updater.sys, "platform", "win32"), \
+                    mock.patch.object(updater.os, "startfile", create=True) as start:
+                updater.launch_installer(path, relaunch=False)
+            start.assert_called_once_with(path, "open", "--update --no-launch", tmp)
+
+    def test_launch_missing_file(self):
+        with self.assertRaises(UpdateError):
+            updater.launch_installer(os.path.join(tempfile.gettempdir(), "nao-existe-SafeOti-Setup.exe"))
+
+
+class InstallerWaitTests(unittest.TestCase):
+    def test_wait_for_exit(self):
+        from installer import ops
+
+        with mock.patch.object(ops, "running_safeoti_pids", side_effect=[[123], [123], []]):
+            self.assertTrue(ops.wait_for_safeoti_exit(timeout=5, poll=0))
+        with mock.patch.object(ops, "running_safeoti_pids", return_value=[123]):
+            self.assertFalse(ops.wait_for_safeoti_exit(timeout=0, poll=0))
+
+
+class SettingsTests(unittest.TestCase):
+    def test_auto_update_default_and_validate(self):
+        from core.settings import Settings
+
+        self.assertTrue(Settings().auto_update)
+        self.assertFalse(Settings(auto_update=0).validate().auto_update)
+
+
 if __name__ == "__main__":
     unittest.main()

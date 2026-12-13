@@ -25,6 +25,7 @@ from core import admin, cleaner
 from core.cleaner import CategoryScan, CleanSummary
 from core.i18n import current_language, tr
 from core.utils import format_bytes
+from ui import theme
 from ui.common import PAGE_MARGINS, PAGE_SPACING, AdminNotice, PageBase, StatusLine, button, confirm, page_header
 from ui.common import show_error, style_table
 from ui.widgets import (
@@ -133,9 +134,9 @@ class CleanerPage(PageBase):
 
         # No cartão escuro as cores invertem-se: botão normal com ícone branco, principal com ícone preto.
         self.btn_scan = button(tr("Analisar"))
-        self.btn_scan.setIcon(icon("pesquisa", "#ffffff", 16))
+        self.btn_scan.setIcon(icon("pesquisa", theme.SCREEN_TEXT, 16))
         self.btn_clean = button(tr("Limpar"), "primary")
-        self.btn_clean.setIcon(icon("limpeza", "#111111", 16))
+        self.btn_clean.setIcon(icon("limpeza", theme.ON_LIME, 16))
         self.btn_cancel.clicked.connect(self._cancel)
         self.btn_scan.clicked.connect(self._start_scan)
         self.btn_clean.clicked.connect(self._start_clean)

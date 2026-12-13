@@ -2,6 +2,11 @@
 
 O SafeOti.exe compilado vai embutido no instalador (pasta payload/).
 Em desenvolvimento: python -m installer.setup_main  (usa dist\\SafeOti.exe).
+
+Argumentos (usados pela atualização automática do SafeOti):
+  --update     sem assistente: reutiliza a pasta e os atalhos atuais, espera que
+               o SafeOti feche, instala e volta a abri-lo.
+  --no-launch  com --update: não volta a abrir o SafeOti no fim.
 """
 
 from __future__ import annotations
@@ -41,12 +46,16 @@ class InstallWorker(QObject):
     failed = Signal(str)
     finished = Signal(str)
 
-    def __init__(self, folder: str, desktop: bool, start_menu: bool) -> None:
+    def __init__(self, folder: str, desktop: bool, start_menu: bool, wait_exit: bool = False) -> None:
         super().__init__()
         self.folder, self.desktop, self.start_menu = folder, desktop, start_menu
+        self.wait_exit = wait_exit
 
     def run(self) -> None:
         try:
+            if self.wait_exit:
+                self.progress.emit(0.0, "À espera que o SafeOti feche…")
+                ops.wait_for_safeoti_exit(timeout=60.0)
             exe = ops.install(payload_path(), self.folder, __version__, self.desktop, self.start_menu,
                               lambda f, m: self.progress.emit(f, m))
         except ops.InstallError as exc:
@@ -59,13 +68,15 @@ class InstallWorker(QObject):
 
 
 class Installer(Shell):
-    def __init__(self) -> None:
+    def __init__(self, update_mode: bool = False, launch_after: bool = True) -> None:
         super().__init__(f"Instalador · versão {__version__}", STEPS)
-        self.setWindowTitle("Instalar o SafeOti")
+        self.setWindowTitle("Atualizar o SafeOti" if update_mode else "Instalar o SafeOti")
         self.installed = ops.read_installed()
         self.folder = self.installed.location if self.installed and self.installed.location else ops.default_install_dir()
         self.exe_path = ""
         self._thread: QThread | None = None
+        self.update_mode = update_mode
+        self.launch_after = launch_after
 
         self.add_page(self._welcome_page())
         self.add_page(self._options_page())
@@ -74,7 +85,14 @@ class Installer(Shell):
 
         self.btn_back.clicked.connect(self._back)
         self.btn_next.clicked.connect(self._next)
-        self._go(0)
+        if update_mode:
+            # Mantém os atalhos tal como estão (numa instalação nova cria os dois).
+            self.t_desktop.setChecked(not self.installed or os.path.exists(ops.desktop_shortcut()))
+            self.t_start.setChecked(not self.installed or os.path.exists(ops.start_menu_shortcut()))
+            self.t_launch.setChecked(launch_after)
+            self._start_install()
+        else:
+            self._go(0)
 
     # ------------------------------------------------------------ páginas
     def _welcome_page(self) -> QWidget:
@@ -268,7 +286,7 @@ class Installer(Shell):
             self.options_error.show()
             return
         self._go(2)
-        self.progress_title.setText("A instalar…")
+        self.progress_title.setText(f"A atualizar para a versão {__version__}…" if self.update_mode else "A instalar…")
         self.progress_lead.setText("Pode continuar a usar o computador enquanto isto acontece.")
         self.install_error.hide()
         self.bar.reset()
@@ -279,7 +297,8 @@ class Installer(Shell):
         self.btn_back.hide()
 
         self._thread = QThread(self)
-        self._worker = InstallWorker(self.folder, self.t_desktop.isChecked(), self.t_start.isChecked())
+        self._worker = InstallWorker(self.folder, self.t_desktop.isChecked(), self.t_start.isChecked(),
+                                     wait_exit=self.update_mode)
         self._worker.moveToThread(self._thread)
         self._thread.started.connect(self._worker.run)
         self._worker.progress.connect(self._on_progress)
@@ -313,7 +332,20 @@ class Installer(Shell):
         self.percent.setText("100%")
         self.can_close = True
         self.btn_close.setEnabled(True)
+        if self.update_mode:
+            # Atualização automática: sem página final; reabre o SafeOti e fecha.
+            self.status.setText("Atualização concluída.")
+            QTimer.singleShot(600, self._finish_update)
+            return
         QTimer.singleShot(450, lambda: self._go(3))
+
+    def _finish_update(self) -> None:
+        if self.launch_after and self.exe_path:
+            try:
+                os.startfile(self.exe_path)  # ShellExecute: mostra o pedido de UAC se for preciso
+            except OSError:
+                pass
+        self.close()
 
 
 def main() -> int:
@@ -324,10 +356,11 @@ def main() -> int:
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("SafeOti.Setup")
         except Exception:  # noqa: BLE001
             pass
+    args = [a.lower() for a in sys.argv[1:]]
     app = QApplication(sys.argv)
     prepare_app(app)
     app.setWindowIcon(app_icon())
-    window = Installer()
+    window = Installer(update_mode="--update" in args, launch_after="--no-launch" not in args)
     window.appear()
     return app.exec()
 

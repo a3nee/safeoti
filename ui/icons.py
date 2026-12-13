@@ -97,12 +97,13 @@ def icon(name: str, color: str = INK, size: int = 18) -> QIcon:
 
 
 def nav_icon(name: str, size: int = 18) -> QIcon:
-    """Ícone da barra lateral: cinzento normal, branco quando selecionado."""
+    """Ícone da barra lateral (grafite em ambos os temas): cinza-verde normal,
+    claro ao passar, preto sobre a pílula lima quando selecionado."""
     result = QIcon()
-    result.addPixmap(pixmap(name, MUTED, size), QIcon.Normal, QIcon.Off)
-    result.addPixmap(pixmap(name, INK, size), QIcon.Active, QIcon.Off)
-    result.addPixmap(pixmap(name, WHITE, size), QIcon.Selected, QIcon.Off)
-    result.addPixmap(pixmap(name, WHITE, size), QIcon.Selected, QIcon.On)
+    result.addPixmap(pixmap(name, "#a9b0a5", size), QIcon.Normal, QIcon.Off)
+    result.addPixmap(pixmap(name, theme.SCREEN_TEXT, size), QIcon.Active, QIcon.Off)
+    result.addPixmap(pixmap(name, theme.ON_LIME, size), QIcon.Selected, QIcon.Off)
+    result.addPixmap(pixmap(name, theme.ON_LIME, size), QIcon.Selected, QIcon.On)
     return result
 
 
@@ -115,7 +116,7 @@ def _logo_art() -> Optional[QImage]:
 
 
 def logo_pixmap(size: int = 32) -> QPixmap:
-    """Logótipo: quadrado preto arredondado com o escudo branco de ui/logo.png."""
+    """Logótipo: quadrado lima arredondado com o escudo de ui/logo.png a preto."""
     scale = 2
     full = size * scale
     pm = QPixmap(full, full)
@@ -124,16 +125,22 @@ def logo_pixmap(size: int = 32) -> QPixmap:
     painter.setRenderHint(QPainter.Antialiasing)
     path = QPainterPath()
     path.addRoundedRect(QRectF(0, 0, full, full), full * 0.26, full * 0.26)
-    painter.fillPath(path, QColor("#000000"))
+    painter.fillPath(path, QColor(theme.LIME))
     art = _logo_art()
     if art is not None:
         painter.setRenderHint(QPainter.SmoothPixmapTransform)
         margin = full * 0.13
         inner = int(round(full - 2 * margin))
         scaled = art.scaled(inner, inner, Qt.KeepAspectRatio, Qt.SmoothTransformation)
-        painter.drawImage(QRectF(margin, margin, inner, inner), scaled)
+        # O desenho é branco: pinta-o de preto mantendo a transparência.
+        tinted = scaled.convertToFormat(QImage.Format_ARGB32_Premultiplied)
+        tint = QPainter(tinted)
+        tint.setCompositionMode(QPainter.CompositionMode_SourceIn)
+        tint.fillRect(tinted.rect(), QColor(theme.ON_LIME))
+        tint.end()
+        painter.drawImage(QRectF(margin, margin, inner, inner), tinted)
     else:  # sem ui/logo.png: escudo de linha desenhado em código
-        renderer = QSvgRenderer(QByteArray(_svg("escudo", WHITE, 2.0)))
+        renderer = QSvgRenderer(QByteArray(_svg("escudo", theme.ON_LIME, 2.0)))
         margin = full * 0.2
         renderer.render(painter, QRectF(margin, margin, full - 2 * margin, full - 2 * margin))
     painter.end()

@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
 from core import __version__, admin, profiles
 from core.i18n import tr
 from core.settings import Settings
-from ui import anim, icons, workers
+from ui import anim, icons, theme, workers
 from ui.common import (
     button,
     confirm,
@@ -75,9 +75,22 @@ class MainWindow(QMainWindow):
         self.setWindowIcon(make_app_icon())
         self.setMinimumSize(QSize(900, 600))
         self.resize(1240, 800)
+        from ui.update_dialog import UpdateManager
+
+        self.updates = UpdateManager(self, lambda: self.settings, self._on_update_settings_changed)
         self._build()
         self._start_monitor()
-        QTimer.singleShot(4000, self._startup_update_check)
+        self.updates.state_changed.connect(self._refresh_update_button)
+        self.updates.status_message.connect(self._show_status)
+        self._refresh_update_button()
+        self.updates.start()
+
+    def showEvent(self, event) -> None:  # noqa: N802
+        super().showEvent(event)
+        if not getattr(self, "_frame_styled", False):
+            self._frame_styled = True
+            # Barra de título grafite com contorno lima (Windows 11; ignorado noutros).
+            theme.style_window_frame(self)
 
     # ------------------------------------------------------------------ UI --
     def _build(self) -> None:
@@ -148,7 +161,8 @@ class MainWindow(QMainWindow):
         status_row = QHBoxLayout()
         status_row.setSpacing(8)
         lock = QLabel()
-        lock.setPixmap(icons.pixmap("cadeado_aberto" if self._is_admin else "cadeado", "#111111", 16))
+        lock.setPixmap(icons.pixmap("cadeado_aberto" if self._is_admin else "cadeado",
+                                    theme.LIME if self._is_admin else theme.SCREEN_TEXT, 16))
         lock.setFixedSize(16, 16)
         status_text = QVBoxLayout()
         status_text.setSpacing(0)
@@ -184,6 +198,11 @@ class MainWindow(QMainWindow):
         self.restore_btn.setObjectName("SidebarGhost")
         self.restore_btn.clicked.connect(self._create_restore_point)
         side_layout.addWidget(self.restore_btn)
+
+        self.update_btn = button(tr("Procurar atualizações"), icon_name="atualizar")
+        self.update_btn.setObjectName("SidebarGhost")
+        self.update_btn.clicked.connect(lambda: self.updates.activate(self))
+        side_layout.addWidget(self.update_btn)
         root.addWidget(sidebar)
 
         # Páginas
@@ -228,6 +247,7 @@ class MainWindow(QMainWindow):
             lambda: self.nav.setCurrentRow(self._pages.index(self.settings_page))
         )
         self.settings_page.settings_saved.connect(self._on_settings_saved)
+        self.settings_page.update_check_requested.connect(lambda: self.updates.activate(self.settings_page))
         self.profile_btn.clicked.connect(lambda: self.nav.setCurrentRow(self._pages.index(self.profiles)))
         self.profiles.profiles_changed.connect(self._update_profile_indicator)
         self._update_profile_indicator()
@@ -272,13 +292,41 @@ class MainWindow(QMainWindow):
         self.monitor.failed.connect(self._on_monitor_failed)
         self.monitor.start()
 
-    def _startup_update_check(self) -> None:
-        # Arrancado minimizado com o Windows: não interrompe com janelas.
-        if self.isMinimized() or not self.isVisible():
-            return
-        from ui.update_dialog import check_for_updates
+    # -------------------------------------------------------- atualizações --
+    def _refresh_update_button(self) -> None:
+        updates = self.updates
+        text = updates.button_text()
+        self.update_btn.setText(text)
+        self.update_btn.setEnabled(not updates.busy)
+        ready = updates.state in (updates.AVAILABLE, updates.READY)
+        variant = "primary" if ready else ""
+        if self.update_btn.property("variant") != variant:
+            self.update_btn.setObjectName("SidebarButton" if ready else "SidebarGhost")
+            self.update_btn.setProperty("variant", variant)
+            # Cores da barra lateral (grafite): ícone escuro sobre o botão lima, claro no fantasma.
+            color = getattr(theme, "ON_LIME", "#ffffff") if ready else getattr(theme, "SCREEN_SOFT", "#111111")
+            self.update_btn.setIcon(icons.icon("atualizar", color, 16))
+            self.update_btn.style().unpolish(self.update_btn)
+            self.update_btn.style().polish(self.update_btn)
+        if updates.state == updates.READY:
+            tip = tr("O SafeOti {versao} já foi transferido. Reinicie para o instalar "
+                     "(também é instalado quando fechar a aplicação).", versao=updates.version)
+        elif updates.state == updates.AVAILABLE:
+            tip = tr("Está disponível o SafeOti {versao}.", versao=updates.version)
+        else:
+            tip = tr("Versão instalada: {versao}. Procura novas versões no GitHub.", versao=__version__)
+        self.update_btn.setToolTip(tip)
+        self.settings_page.set_update_state(text, not updates.busy)
 
-        check_for_updates(self, self.settings, manual=False)
+    def _on_update_settings_changed(self) -> None:
+        # A janela de atualização mudou settings.skipped_version: guarda e sincroniza.
+        from core.settings import save_settings
+
+        self.settings_page.sync_skipped_version(self.settings.skipped_version)
+        try:
+            save_settings(self.settings)
+        except Exception:  # noqa: BLE001
+            log.exception("Não foi possível guardar as definições.")
 
     def _on_monitor_failed(self, message: str) -> None:
         self._show_status(tr("Monitor do sistema: {message}", message=message))
@@ -292,9 +340,10 @@ class MainWindow(QMainWindow):
         if theme_changed:
             from PySide6.QtWidgets import QApplication
 
-            from ui import theme
-
             theme.apply(QApplication.instance(), settings.theme)
+            refresh = getattr(self.stack, "refresh_theme", None)
+            if callable(refresh):
+                refresh()
         if theme_changed or language_changed:
             notes = []
             if theme_changed:
@@ -409,5 +458,6 @@ class MainWindow(QMainWindow):
                 except Exception:  # noqa: BLE001
                     log.exception("Erro ao parar a página %s", type(page).__name__)
         workers.stop_all(timeout_ms=8000)
+        self.updates.on_app_closing()
         event.accept()
 

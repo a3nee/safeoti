@@ -1,56 +1,66 @@
 # Publicar uma versão do SafeOti
 
-O SafeOti procura atualizações em
+As atualizações chegam aos utilizadores através das **GitHub Releases** de
+`a3nee/safeoti`. O SafeOti consulta
 `https://api.github.com/repos/a3nee/safeoti/releases/latest` (ver `core/updater.py`).
-Para que o atualizador encontre uma nova versão:
 
-## 1. Atualizar o número da versão
+## Publicar (automático, recomendado)
 
-Altere `__version__` em `core/__init__.py` (por exemplo `"1.1.0"`). A etiqueta (tag)
-da versão no GitHub tem de corresponder: `v1.1.0`.
+1. Altere `__version__` em `core/__init__.py` (por exemplo `"1.3.0"`).
+2. (Opcional) Escreva as novidades em `docs/release-notes/v1.3.0.md`. Se o ficheiro
+   não existir, o GitHub gera as notas a partir dos commits.
+3. Faça commit e envie a etiqueta:
 
-Formatos aceites: `1.2.3`, `1.2`, `v1.2.3`. Etiquetas com sufixo (`v1.2.3-beta`)
-são consideradas pré-versões e **não** são oferecidas aos utilizadores.
+   ```powershell
+   git commit -am "SafeOti 1.3.0"
+   git tag v1.3.0
+   git push origin main v1.3.0
+   ```
 
-## 2. Compilar
+O workflow `.github/workflows/release.yml` corre no Windows: confirma que a
+etiqueta corresponde a `__version__`, corre os testes, compila `SafeOti.exe` e
+`SafeOti-Setup.exe`, gera os `.sha256` e cria a versão com os quatro ficheiros.
+Acompanhe em *Actions* no GitHub. Em poucas horas (ou ao abrirem a app) os
+utilizadores recebem a atualização.
+
+- Etiquetas com sufixo (`v1.3.0-beta`) são publicadas como *pre-release* e **não**
+  são oferecidas aos utilizadores — servem para testar.
+- Se a etiqueta não corresponder à versão no código, o workflow falha e nada é publicado.
+- Em CI os executáveis não são assinados (o certificado de teste só existe no seu PC).
+
+## Publicar à mão (alternativa)
 
 ```bat
-build.bat
 build_installer.bat
 ```
 
-Resultado: `dist\SafeOti.exe` e `dist\SafeOti-Setup.exe`.
-
-## 3. (Opcional, recomendado) Gerar o SHA-256
-
 ```powershell
-$h = (Get-FileHash dist\SafeOti-Setup.exe -Algorithm SHA256).Hash.ToLower()
-"$h  SafeOti-Setup.exe" | Set-Content -Encoding ascii dist\SafeOti-Setup.exe.sha256
+foreach ($n in "SafeOti-Setup.exe","SafeOti.exe") {
+  $h = (Get-FileHash dist\$n -Algorithm SHA256).Hash.ToLower()
+  "$h  $n" | Set-Content -Encoding ascii dist\$n.sha256
+}
 ```
 
-O atualizador verifica o hash se encontrar um ficheiro `*.sha256` anexado à versão
-ou uma linha `SHA256: <hex>` nas notas da versão. Se não corresponder, o ficheiro
-transferido é apagado.
-
-## 4. Publicar no GitHub
-
-```powershell
-git tag v1.1.0
-git push origin v1.1.0
-gh release create v1.1.0 dist\SafeOti-Setup.exe dist\SafeOti-Setup.exe.sha256 `
-    --title "SafeOti 1.1.0" --notes-file NOTAS.md
-```
-
-- Anexe **`SafeOti-Setup.exe`** (preferido). Se não existir, é usado um ficheiro
-  `SafeOti*.exe`.
-- As notas (Markdown) aparecem na janela "Atualização disponível".
-- Não marque a versão como *draft* nem como *pre-release*: essas são ignoradas.
+Depois crie a versão em *Releases → Draft a new release* com a etiqueta `v1.3.0`
+e anexe `SafeOti-Setup.exe` e `SafeOti-Setup.exe.sha256` (e, se quiser, a versão
+portátil `SafeOti.exe` + `.sha256`). Não a deixe como *draft* nem *pre-release*.
 
 ## Comportamento na aplicação
 
-- Ao arrancar (se "check_updates" estiver ativo) a verificação é silenciosa: só
-  aparece uma janela se houver uma versão mais recente que não tenha sido ignorada.
-- O botão "Procurar atualizações" mostra sempre o resultado ("Já tem a versão mais
-  recente", "Ainda não há versões publicadas" ou o erro).
+- **Verificação:** ao abrir (4 s depois) e a cada 6 horas, se "Procurar
+  atualizações" estiver ativo nas Definições.
+- **Atualização automática** (Definições → "Transferir e instalar atualizações
+  automaticamente", ativa por omissão; só no `.exe` compilado): a nova versão é
+  transferida em segundo plano e verificada (tamanho + SHA-256). Fica pronta e é
+  instalada quando o SafeOti fecha; o botão "Reiniciar e atualizar" na barra
+  lateral instala já e volta a abrir a app.
+- **Sem atualização automática:** aparece a janela "Atualização disponível" com as
+  notas, "Transferir e instalar", "Ignorar esta versão" e "Mais tarde".
+- **Botão "Procurar atualizações"** (barra lateral e Definições): mostra sempre o
+  resultado. Muda de estado: "Atualizar para X", "A transferir X… N%",
+  "Reiniciar e atualizar".
+- **Instalação:** o SafeOti abre `SafeOti-Setup.exe --update` (sem assistente). O
+  instalador espera que o SafeOti feche, instala na mesma pasta mantendo os
+  atalhos e volta a abri-lo (`--no-launch` quando a instalação acontece ao fechar).
 - As transferências só são aceites por HTTPS a partir de `github.com` /
-  `objects.githubusercontent.com` (e respetivos redirecionamentos).
+  `*.githubusercontent.com`; um SHA-256 que não corresponda apaga o ficheiro.

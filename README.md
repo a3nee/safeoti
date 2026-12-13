@@ -1,6 +1,8 @@
 # SafeOti
 
-Aplicação desktop para Windows 10/11 que limpa, monitoriza e otimiza o PC. Interface em português de Portugal (e inglês), com tema claro ou escuro: fundo cinzento muito claro, cartões brancos e detalhes a preto.
+Aplicação desktop para Windows 10/11 que limpa, monitoriza e otimiza o PC. Interface em português de Portugal (e inglês), com tema claro ou escuro.
+
+**Identidade "Monitor Vital":** o SafeOti apresenta-se como o monitor de sinais vitais do PC. Barra lateral e barra de título em grafite com o pulso do PC a lima, fundo de papel milimétrico, "ecrãs" grafite para as leituras em tempo real (painel, destaque da Limpeza, anéis de carga), lima `#c8f23c` como cor de ação e de seleção, títulos em Bahnschrift e números de estado em Cascadia Mono. Grafite e lima mantêm-se iguais nos dois temas.
 
 ## Funcionalidades
 
@@ -98,7 +100,7 @@ SafeOti/
 │   ├── treemap.py       # mapa do espaço (treemap "squarified") da página Espaço em disco
 │   ├── icons.py         # ícones de linha (SVG) e logótipo, desenhados em código
 │   ├── workers.py       # QThreads (tarefas, monitor, processos)
-│   ├── styles.qss       # tema claro (o escuro é obtido em ui/theme.py)
+│   ├── styles.qss       # tema claro "Monitor Vital" (o escuro é obtido em ui/theme.py)
 │   ├── check.svg, dash.svg, arrow-up.svg, arrow-down.svg
 │   └── pages/           # dashboard, cleaner_page, startup_page, processes_page, gaming_page, settings_page
 └── tests/

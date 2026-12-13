@@ -45,5 +45,22 @@
   "Procurar atualizações": "Check for updates",
   "Não foi possível procurar atualizações.": "Could not check for updates.",
   "Ainda não há versões publicadas.": "No versions have been published yet.",
-  "Já tem a versão mais recente ({versao}).": "You already have the latest version ({versao})."
+  "Já tem a versão mais recente ({versao}).": "You already have the latest version ({versao}).",
+  "O SafeOti {versao} já foi transferido. Reinicie para o instalar (também é instalado quando fechar a aplicação).": "SafeOti {versao} has been downloaded. Restart to install it (it is also installed when you close the app).",
+  "Está disponível o SafeOti {versao}.": "SafeOti {versao} is available.",
+  "Versão instalada: {versao}. Procura novas versões no GitHub.": "Installed version: {versao}. Checks GitHub for new versions.",
+  "Procurar atualizações ao abrir o SafeOti (e a cada 6 horas)": "Check for updates when SafeOti opens (and every 6 hours)",
+  "Transferir e instalar atualizações automaticamente": "Download and install updates automatically",
+  "A nova versão é transferida em segundo plano e instalada quando fechar o SafeOti (ou já, com \"Reiniciar e atualizar\").": "The new version is downloaded in the background and installed when you close SafeOti (or right away, with \"Restart and update\").",
+  "As versões são publicadas em github.com/{repo}/releases e verificadas (SHA-256) antes de instalar.": "Versions are published at github.com/{repo}/releases and verified (SHA-256) before installing.",
+  "O SafeOti fecha, instala a versão {versao} e volta a abrir sozinho.": "SafeOti will close, install version {versao} and reopen by itself.",
+  "Reiniciar o SafeOti agora?": "Restart SafeOti now?",
+  "A transferir o SafeOti {versao} em segundo plano…": "Downloading SafeOti {versao} in the background…",
+  "O SafeOti {versao} está pronto: é instalado quando fechar a aplicação, ou já com \"Reiniciar e atualizar\".": "SafeOti {versao} is ready: it will be installed when you close the app, or right away with \"Restart and update\".",
+  "A procurar atualizações…": "Checking for updates…",
+  "A transferir {versao}… {pct}%": "Downloading {versao}… {pct}%",
+  "Reiniciar e atualizar": "Restart and update",
+  "Atualizar para {versao}": "Update to {versao}",
+  "A transferir o SafeOti {versao} em segundo plano ({pct}%).": "Downloading SafeOti {versao} in the background ({pct}%).",
+  "Não foi possível transferir a atualização: {erro}": "Could not download the update: {erro}"
 }

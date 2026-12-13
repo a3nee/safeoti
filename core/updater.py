@@ -8,8 +8,9 @@ Fluxo típico:
    versão que ele mandou ignorar).
 3. ``download_release()`` transfere o instalador para uma pasta temporária,
    confirma o tamanho e, se a versão publicar um SHA-256, confirma-o também.
-4. ``launch_installer()`` abre o instalador transferido; quem chama decide
-   quando fechar o SafeOti (o instalador recusa instalar com o SafeOti aberto).
+4. ``launch_installer()`` abre o instalador transferido em modo ``--update``;
+   quem chama fecha o SafeOti logo a seguir (o instalador espera que feche,
+   instala e volta a abri-lo).
 
 Só são aceites transferências por HTTPS a partir de anfitriões do GitHub.
 """
@@ -56,6 +57,7 @@ ALLOWED_DOWNLOAD_HOSTS = frozenset({
 ASSET_PATTERNS = ("safeoti-setup*.exe", "safeoti*.exe")
 
 DEFAULT_TIMEOUT = 10.0
+AUTO_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000  # verificação periódica enquanto a app está aberta
 CHUNK_SIZE = 64 * 1024
 MAX_API_BYTES = 2 * 1024 * 1024
 MAX_SHA_FILE_BYTES = 64 * 1024
@@ -538,17 +540,32 @@ def download_release(release: ReleaseInfo, progress: ProgressCallback = no_progr
     return path
 
 
-def launch_installer(path: str) -> None:
+def launch_installer(path: str, update_mode: bool = True, relaunch: bool = True) -> None:
     """Abre o instalador transferido (o SafeOti deve fechar logo a seguir).
 
-    Se o ficheiro não for um instalador (só ``SafeOti.exe``), mostra-o no
-    Explorador em vez de o executar.
+    Com ``update_mode`` o instalador corre sem assistente (``--update``): espera
+    que o SafeOti feche, reutiliza a pasta e os atalhos e, se ``relaunch``,
+    volta a abrir o SafeOti no fim. Se o ficheiro não for um instalador (só
+    ``SafeOti.exe``), mostra-o no Explorador em vez de o executar.
     """
     if not os.path.isfile(path):
         raise UpdateError(tr("O ficheiro transferido já não existe: {caminho}", caminho=path))
     if sys.platform != "win32":
         raise UpdateError(tr("A instalação automática só está disponível no Windows."))
     if fnmatch.fnmatch(os.path.basename(path).lower(), "safeoti-setup*.exe"):
-        os.startfile(path)  # type: ignore[attr-defined]  # ShellExecute: respeita o manifesto/UAC
+        args = installer_arguments(update_mode, relaunch)
+        # ShellExecute: respeita o manifesto/UAC.
+        os.startfile(path, "open", args, os.path.dirname(path))  # type: ignore[attr-defined]
     else:
         subprocess.Popen(["explorer.exe", "/select,", os.path.normpath(path)])
+
+
+def installer_arguments(update_mode: bool = True, relaunch: bool = True) -> str:
+    if not update_mode:
+        return ""
+    return "--update" if relaunch else "--update --no-launch"
+
+
+def is_frozen() -> bool:
+    """True no SafeOti.exe compilado (a instalação automática só faz sentido aí)."""
+    return bool(getattr(sys, "frozen", False))

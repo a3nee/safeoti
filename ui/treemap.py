@@ -17,12 +17,12 @@ from PySide6.QtWidgets import QSizePolicy, QToolTip, QWidget
 
 from ui import theme
 
-# Do maior para o menor bloco (cores do tema claro; o tema escuro troca-as).
-SHADES = ("#111111", "#333333", "#3d3d3d", "#5c5c5c", "#6b6b6b", "#8a8a8a",
-          "#9a9a9a", "#a3a3a3", "#b5b5b5", "#c9c9c9", "#dbdbdb", "#e3e3e3")
-# No tema escuro, blocos quase brancos ofuscam: escala própria, de cinzento médio a escuro.
-DARK_SHADES = ("#7a7a7a", "#6b6b6b", "#626262", "#595959", "#515151", "#4a4a4a",
-               "#444444", "#3f3f3f", "#3a3a3a", "#363636", "#323232", "#2f2f2f")
+# Do maior para o menor bloco: escala grafite-verde da identidade (tema claro).
+SHADES = ("#0d0f0d", "#1d221d", "#2a302a", "#3a413a", "#4a5249", "#5c645a",
+          "#737b71", "#8b9388", "#a3aa9f", "#bcc2b7", "#d1d6cb", "#dde1d7")
+# No tema escuro, blocos quase brancos ofuscam: escala própria, de médio a escuro.
+DARK_SHADES = ("#6f786c", "#636b60", "#596156", "#50574d", "#484e45", "#41473f",
+               "#3b4139", "#363b34", "#313630", "#2d312c", "#292d28", "#252924")
 GAP = 3.0
 RADIUS = 7.0
 MAX_BLOCKS = 48
@@ -128,7 +128,7 @@ class Treemap(QWidget):
         shades = DARK_SHADES if dark else SHADES
         for rank, block in enumerate(self._blocks):
             if block.kind == "rest":
-                block.color = "#2a2a2a" if dark else "#ececec"
+                block.color = "#1f231e" if dark else "#e3e7dc"
             else:
                 block.color = shades[min(rank, len(shades) - 1)]
         self._layout()
@@ -174,15 +174,16 @@ class Treemap(QWidget):
             if rect.width() < 1 or rect.height() < 1:
                 continue
             color = QColor(block.color)  # já escolhida para o tema ativo
-            if block is self._hover:
+            if block is self._selected:
+                color = QColor(theme.LIME)  # o bloco escolhido acende a lima
+            elif block is self._hover:
                 color = color.lighter(118) if _is_dark(color) else color.darker(108)
             path = QPainterPath()
             radius = min(RADIUS, rect.width() / 3, rect.height() / 3)
             path.addRoundedRect(rect, radius, radius)
             painter.fillPath(path, color)
             if block is self._selected:
-                outer = theme.qcolor("#c62828")
-                painter.setPen(QPen(outer, 2.5))
+                painter.setPen(QPen(QColor(theme.LIME_DEEP), 1.5))
                 painter.drawPath(path)
             # Texto só se couber.
             if rect.width() < 54 or rect.height() < 24:

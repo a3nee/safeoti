@@ -59,9 +59,11 @@ class PulseLine(QWidget):
     TICK_MS = 33
     STEP_PX = 2.0
 
-    def __init__(self, parent: Optional[QWidget] = None) -> None:
+    def __init__(self, parent: Optional[QWidget] = None, on_screen: bool = True) -> None:
         super().__init__(parent)
-        self.setFixedHeight(34)
+        # Na barra lateral (grafite) o traço é lima; noutro fundo usa a tinta do tema.
+        self._on_screen = on_screen
+        self.setFixedHeight(40)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self._target = 0.0  # carga pedida, 0..1
         self._load = 0.0  # carga mostrada (aproxima-se da pedida)
@@ -74,7 +76,7 @@ class PulseLine(QWidget):
             self._advance()
 
     def sizeHint(self) -> QSize:  # noqa: N802
-        return QSize(200, 34)
+        return QSize(200, 40)
 
     def set_load(self, percent: float) -> None:
         self._target = max(0.0, min(1.0, float(percent) / 100.0))
@@ -139,21 +141,42 @@ class PulseLine(QWidget):
                 path.moveTo(x, y)
             else:
                 path.lineTo(x, y)
-        ink = theme.qcolor(INK)
+        ink = QColor(theme.LIME) if self._on_screen else theme.qcolor(INK)
+        if self._on_screen:
+            # Grelha de monitor por trás do traço.
+            painter.setPen(QPen(QColor(theme.GRAPHITE_3), 1))
+            for x in range(int(width) - 1, 0, -8):
+                painter.drawLine(QPointF(x + 0.5, 2), QPointF(x + 0.5, height - 2))
+            painter.drawLine(QPointF(0, mid), QPointF(width, mid))
         clear = QColor(ink)
         clear.setAlpha(0)
         gradient = QLinearGradient(0, 0, head_x, 0)
         gradient.setColorAt(0.0, clear)
-        gradient.setColorAt(0.55, theme.qcolor(SOFT))
+        soft = QColor(ink)
+        soft.setAlpha(110)
+        gradient.setColorAt(0.55, soft)
         gradient.setColorAt(1.0, ink)
-        pen = QPen(gradient, 1.6)
+        if self._on_screen:  # brilho de fósforo
+            glow = QColor(ink)
+            glow.setAlpha(45)
+            glow_pen = QPen(glow, 5.0)
+            glow_pen.setJoinStyle(Qt.RoundJoin)
+            glow_pen.setCapStyle(Qt.RoundCap)
+            painter.setPen(glow_pen)
+            painter.drawPath(path)
+        pen = QPen(gradient, 1.7)
         pen.setJoinStyle(Qt.RoundJoin)
         pen.setCapStyle(Qt.RoundCap)
         painter.setPen(pen)
         painter.drawPath(path)
+        head = QPointF(head_x, mid - samples[-1] * reach)
         painter.setPen(Qt.NoPen)
+        halo = QColor(ink)
+        halo.setAlpha(60)
+        painter.setBrush(halo)
+        painter.drawEllipse(head, 5.5, 5.5)
         painter.setBrush(ink)
-        painter.drawEllipse(QPointF(head_x, mid - samples[-1] * reach), 2.6, 2.6)
+        painter.drawEllipse(head, 2.8, 2.8)
         painter.end()
 
 
@@ -197,12 +220,12 @@ class TitleMark(QWidget):
     """Pequeno traço de pulso que se desenha por baixo do título da página."""
 
     POINTS: Tuple[Tuple[float, float], ...] = (
-        (1, 7), (20, 7), (24, 5), (28, 10), (33, 1.5), (38, 12.5), (42, 7), (63, 7),
+        (1, 8), (20, 8), (24, 6), (28, 11), (33, 2.5), (38, 13.5), (42, 8), (64, 8),
     )
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
-        self.setFixedSize(64, 14)
+        self.setFixedSize(70, 16)
         self._progress = 1.0
         self._anim = QVariantAnimation(self)
         self._anim.setDuration(650)
@@ -255,6 +278,11 @@ class TitleMark(QWidget):
         pen.setCapStyle(Qt.RoundCap)
         painter.setPen(pen)
         painter.drawPath(path)
+        # Cabeça do traço: ponto lima com contorno, como no monitor.
+        head = path.currentPosition()
+        painter.setPen(QPen(theme.qcolor(INK), 1.4))
+        painter.setBrush(QColor(theme.LIME))
+        painter.drawEllipse(head, 3.6, 3.6)
         painter.end()
 
 
@@ -264,11 +292,12 @@ class TitleMark(QWidget):
 class LoadRings(QWidget):
     """Três anéis concêntricos: processador (fora), memória, disco (dentro)."""
 
-    # (cor, espessura)
-    STYLES = ((INK, 7.0), (MID, 5.0), (SOFT, 4.0))
+    # (cor, espessura) — cores fixas: o mostrador é sempre grafite.
+    STYLES = ((theme.LIME, 7.0), (theme.SCREEN_SOFT, 5.0), (theme.SCREEN_MUTED, 4.0))
     GAP = 4.0
+    PAD = 9.0
 
-    def __init__(self, size: int = 104, parent: Optional[QWidget] = None) -> None:
+    def __init__(self, size: int = 118, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.setFixedSize(size, size)
         self._values = [0.0, 0.0, 0.0]
@@ -290,28 +319,39 @@ class LoadRings(QWidget):
     def paintEvent(self, _event) -> None:  # noqa: N802
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
-        inset = 0.0
+        # Mostrador: disco grafite com marcas de escala a cada 10 %.
+        dial = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        painter.setPen(QPen(QColor(theme.GRAPHITE_3), 1))
+        painter.setBrush(QColor(theme.GRAPHITE))
+        painter.drawEllipse(dial)
+        center = dial.center()
+        radius = dial.width() / 2
+        painter.setPen(QPen(QColor(theme.GRAPHITE_4), 1.2))
+        for i in range(20):
+            angle = math.radians(i * 18)
+            inner = radius - (5.5 if i % 5 == 0 else 3.5)
+            painter.drawLine(QPointF(center.x() + math.sin(angle) * inner, center.y() - math.cos(angle) * inner),
+                             QPointF(center.x() + math.sin(angle) * (radius - 1.5),
+                                     center.y() - math.cos(angle) * (radius - 1.5)))
+        inset = self.PAD
         hole = QRectF(self.rect())
         for (color, thickness), value in zip(self.STYLES, self._values):
             margin = inset + thickness / 2 + 1
             rect = QRectF(self.rect()).adjusted(margin, margin, -margin, -margin)
-            track = QPen(theme.qcolor(TRACK), thickness)
+            track = QPen(QColor(theme.GRAPHITE_3), thickness)
             painter.setPen(track)
             painter.setBrush(Qt.NoBrush)
             painter.drawEllipse(rect)
             if value > 0.2:
-                pen = QPen(theme.qcolor(color), thickness)
+                pen = QPen(QColor(color), thickness)
                 pen.setCapStyle(Qt.RoundCap)
                 painter.setPen(pen)
                 # Ângulos em 1/16 de grau; começa às 12 h e roda no sentido dos ponteiros.
                 painter.drawArc(rect, 90 * 16, -int(value * 3.6 * 16))
             inset += thickness + self.GAP
             hole = rect
-        font = QFont(self.font())
-        font.setPointSizeF(15)
-        font.setBold(True)
-        painter.setFont(font)
-        painter.setPen(theme.qcolor("#000000"))
+        painter.setFont(theme.display_font(15, 600))
+        painter.setPen(QColor(theme.LIME))
         painter.drawText(hole, Qt.AlignCenter, self._center)
         painter.end()
 
@@ -319,13 +359,15 @@ class LoadRings(QWidget):
 def rings_legend(cpu: float, ram: float, disk: float, disk_name: str) -> str:
     """Legenda (HTML) dos anéis, com a mesma cor de cada anel."""
     rows = (
-        (INK, tr("Processador"), cpu),
-        (MID, tr("Memória"), ram),
-        (SOFT, tr("Disco {nome}", nome=disk_name) if disk_name else tr("Disco"), disk),
+        (theme.LIME, tr("Processador"), cpu),
+        (theme.SCREEN_SOFT, tr("Memória"), ram),
+        (theme.SCREEN_MUTED, tr("Disco {nome}", nome=disk_name) if disk_name else tr("Disco"), disk),
     )
+    # A legenda vive dentro de um ecrã grafite (cores fixas).
     return "<br>".join(
-        f"<span style='color:{theme.c(color)}'>●</span>&nbsp; "
-        f"<span style='color:{theme.c(MID)}'>{label}</span>&nbsp; <b>{int(round(value))} %</b>"
+        f"<span style='color:{color}'>■</span>&nbsp; "
+        f"<span style='color:{theme.SCREEN_MUTED}'>{label}</span>&nbsp; "
+        f"<b style='color:{theme.SCREEN_TEXT}'>{int(round(value))} %</b>"
         for color, label, value in rows
     )
 

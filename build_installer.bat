@@ -47,9 +47,11 @@ if errorlevel 1 (
     exit /b 1
 )
 
+if /I "%CI%"=="true" goto :sem_assinatura
 echo A assinar dist\SafeOti-Setup.exe (certificado autoassinado de teste) ...
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0installer\sign.ps1" "dist\SafeOti-Setup.exe"
 if errorlevel 1 echo [AVISO] Nao foi possivel assinar o instalador; continua sem assinatura.
+:sem_assinatura
 
 echo.
 echo Concluido: dist\SafeOti-Setup.exe

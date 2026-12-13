@@ -90,7 +90,8 @@ class Settings:
     start_with_windows: bool = False
     theme: str = "sistema"  # "sistema", "claro" ou "escuro"
     language: str = "pt"  # código de core.i18n.LANGUAGES
-    check_updates: bool = True  # procurar novas versões ao abrir
+    check_updates: bool = True  # procurar novas versões ao abrir (e a cada 6 h)
+    auto_update: bool = True  # transferir e instalar sozinho as novas versões
     skipped_version: str = ""  # versão que o utilizador mandou ignorar
     animations: bool = True  # transições e movimento na interface
 
@@ -117,6 +118,7 @@ class Settings:
         if self.language not in available_languages():
             self.language = "pt"
         self.check_updates = bool(self.check_updates)
+        self.auto_update = bool(self.auto_update)
         self.animations = bool(self.animations)
         self.skipped_version = str(self.skipped_version or "").strip()[:40]
         return self

@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Optional
@@ -130,6 +131,16 @@ def running_safeoti_pids(exclude: tuple[int, ...] = ()) -> list[int]:
             if pid not in exclude:
                 pids.append(pid)
     return pids
+
+
+def wait_for_safeoti_exit(timeout: float = 60.0, poll: float = 0.5) -> bool:
+    """Espera que o SafeOti feche (atualização: a app fecha-se logo depois de abrir o instalador)."""
+    deadline = time.monotonic() + timeout
+    while running_safeoti_pids():
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(poll)
+    return True
 
 
 # ---------------------------------------------------------------- atalhos

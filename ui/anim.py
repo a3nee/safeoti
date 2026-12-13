@@ -14,8 +14,8 @@ from __future__ import annotations
 
 from typing import Callable, Optional
 
-from PySide6.QtCore import QEasingCurve, QEvent, QObject, QPointF, QRectF, Qt, QVariantAnimation
-from PySide6.QtGui import QColor, QPainter, QPixmap
+from PySide6.QtCore import QEasingCurve, QEvent, QObject, QPoint, QPointF, QRectF, Qt, QVariantAnimation
+from PySide6.QtGui import QColor, QPainter, QPixmap, QRegion
 from PySide6.QtWidgets import (
     QGraphicsDropShadowEffect,
     QGraphicsOpacityEffect,
@@ -96,7 +96,7 @@ class _PageTransition(QWidget):
         self._new = new
         self._direction = direction
         self._t = 0.0
-        self._background = theme.qcolor("#f4f4f5")
+        self._background = theme.grid_brush()
         self.setAttribute(Qt.WA_OpaquePaintEvent, True)
 
     def set_progress(self, value) -> None:
@@ -115,11 +115,26 @@ class _PageTransition(QWidget):
         painter.end()
 
 
+def _grab_transparent(widget: QWidget) -> QPixmap:
+    """Fotografia do widget sem fundo, para a grelha do papel continuar visível na transição."""
+    ratio = widget.devicePixelRatioF()
+    pm = QPixmap(widget.size() * ratio)
+    pm.setDevicePixelRatio(ratio)
+    pm.fill(Qt.transparent)
+    widget.render(pm, QPoint(), QRegion(), QWidget.DrawChildren)
+    return pm
+
+
 class AnimatedStack(QStackedWidget):
-    """QStackedWidget que anima a troca de página (use ``slide_to``)."""
+    """QStackedWidget que anima a troca de página (use ``slide_to``).
+
+    Também desenha o fundo de todas as páginas: o papel quadriculado de
+    eletrocardiograma da identidade do SafeOti.
+    """
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
+        self._grid = theme.grid_brush()
         self._overlay: Optional[_PageTransition] = None
         self._anim = _animation(self, PAGE_MS)
         self._anim.setStartValue(0.0)
@@ -134,13 +149,13 @@ class AnimatedStack(QStackedWidget):
         if not _enabled or not self.isVisible() or self.width() < 2 or self.currentWidget() is None:
             self.setCurrentIndex(index)
             return
-        old = self.currentWidget().grab()
+        old = _grab_transparent(self.currentWidget())
         self.setCurrentIndex(index)
         page = self.currentWidget()
         # As páginas escondidas ficam com o tamanho de quando foram vistas pela
         # última vez; acerta antes de fotografar.
         page.setGeometry(self.contentsRect())
-        new = page.grab()
+        new = _grab_transparent(page)
 
         overlay = _PageTransition(self, old, new, 1 if index > current else -1)
         overlay.setGeometry(self.rect())
@@ -166,6 +181,15 @@ class AnimatedStack(QStackedWidget):
         self._finish()
         super().resizeEvent(event)
 
+    def refresh_theme(self) -> None:
+        self._grid = theme.grid_brush()
+        self.update()
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        painter = QPainter(self)
+        painter.fillRect(self.rect(), self._grid)
+        painter.end()
+
 
 # --------------------------------------------------------------------------- #
 # Menu lateral com seletor deslizante
@@ -178,7 +202,7 @@ class AnimatedNav(QListWidget):
     fica transparente).
     """
 
-    RADIUS = 9
+    RADIUS = 8
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -246,7 +270,7 @@ class AnimatedNav(QListWidget):
             painter = QPainter(self.viewport())
             painter.setRenderHint(QPainter.Antialiasing)
             painter.setPen(Qt.NoPen)
-            painter.setBrush(theme.qcolor("#111111"))
+            painter.setBrush(QColor(theme.LIME))
             painter.drawRoundedRect(self._pill, self.RADIUS, self.RADIUS)
             painter.end()
         super().paintEvent(event)

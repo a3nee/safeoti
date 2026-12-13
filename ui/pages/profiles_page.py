@@ -103,7 +103,7 @@ class ProfileCard(QFrame):
         self.set_selected(False)
 
     def _paint_icon(self, selected: bool) -> None:
-        color = "#ffffff" if selected else "#111111"
+        color = theme.ON_LIME if selected else "#111111"
         self.icon_tile.setPixmap(icons.pixmap(self._icon, color, 24))
 
     def set_selected(self, selected: bool) -> None:

@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
 
 from core import __version__, admin, startup
 from core.i18n import LANGUAGES, tr
+from core.updater import UPDATE_REPO
 from core.settings import (
     DEFAULT_GAMING_APPS,
     MAX_MONITOR_INTERVAL_MS,
@@ -49,7 +50,6 @@ from ui.common import (
     show_warning,
 )
 from ui.common import PAGE_MARGINS, PAGE_SPACING
-from ui.update_dialog import check_for_updates
 from ui.workers import TaskWorker, start_task
 
 log = logging.getLogger("safeoti.ui.settings")
@@ -64,6 +64,7 @@ def _open_folder(path: str) -> None:
 
 class SettingsPage(PageBase):
     settings_saved = Signal(object)
+    update_check_requested = Signal()
 
     def __init__(self, settings: Settings, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -193,8 +194,20 @@ class SettingsPage(PageBase):
         updates_card.setObjectName("Card")
         updates_layout = QVBoxLayout(updates_card)
         updates_layout.setContentsMargins(16, 14, 16, 14)
-        self.chk_updates = QCheckBox(tr("Procurar atualizações ao abrir o SafeOti"))
+        self.chk_updates = QCheckBox(tr("Procurar atualizações ao abrir o SafeOti (e a cada 6 horas)"))
         updates_layout.addWidget(self.chk_updates)
+        self.chk_auto_update = QCheckBox(tr("Transferir e instalar atualizações automaticamente"))
+        self.chk_auto_update.setToolTip(tr(
+            "A nova versão é transferida em segundo plano e instalada quando fechar o SafeOti "
+            "(ou já, com \"Reiniciar e atualizar\")."
+        ))
+        updates_layout.addWidget(self.chk_auto_update)
+        self.chk_updates.toggled.connect(self.chk_auto_update.setEnabled)
+        updates_hint = QLabel(tr("As versões são publicadas em github.com/{repo}/releases e verificadas (SHA-256) antes de instalar.",
+                                 repo=UPDATE_REPO))
+        updates_hint.setObjectName("MutedLabel")
+        updates_hint.setWordWrap(True)
+        updates_layout.addWidget(updates_hint)
         updates_row = QHBoxLayout()
         version_label = QLabel(tr("Versão {versao}", versao=__version__))
         version_label.setObjectName("MutedLabel")
@@ -242,6 +255,8 @@ class SettingsPage(PageBase):
         self.theme_combo.setCurrentIndex(max(0, self.theme_combo.findData(settings.theme)))
         self.lang_combo.setCurrentIndex(max(0, self.lang_combo.findData(settings.language)))
         self.chk_updates.setChecked(bool(settings.check_updates))
+        self.chk_auto_update.setChecked(bool(settings.auto_update))
+        self.chk_auto_update.setEnabled(bool(settings.check_updates))
         self.chk_animations.setChecked(bool(settings.animations))
         checked = self._autostart_actual if self._autostart_actual is not None else settings.start_with_windows
         self.chk_autostart.setChecked(bool(checked))
@@ -307,6 +322,7 @@ class SettingsPage(PageBase):
             theme=self.theme_combo.currentData(),
             language=self.lang_combo.currentData(),
             check_updates=self.chk_updates.isChecked(),
+            auto_update=self.chk_auto_update.isChecked(),
             animations=self.chk_animations.isChecked(),
         ).validate()
 
@@ -361,13 +377,15 @@ class SettingsPage(PageBase):
 
     # ------------------------------------------------------- atualizações --
     def _check_updates(self) -> None:
-        self.btn_updates.setEnabled(False)
-        check_for_updates(
-            self,
-            self._settings,
-            manual=True,
-            on_done=lambda: self.btn_updates.setEnabled(True),
-        )
+        self.update_check_requested.emit()
+
+    def set_update_state(self, text: str, enabled: bool) -> None:
+        """Atualizado pela janela principal (UpdateManager): texto e estado do botão."""
+        self.btn_updates.setText(text)
+        self.btn_updates.setEnabled(enabled)
+
+    def sync_skipped_version(self, version: str) -> None:
+        self._settings.skipped_version = version
 
     def shutdown(self) -> None:
         pass

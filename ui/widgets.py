@@ -223,7 +223,7 @@ class TwoLineDelegate(QStyledItemDelegate):
         painter.restore()
 
 
-_TONES = {"success": "#2e7d32", "warning": "#b26a00", "error": "#c62828"}
+_TONES = {"success": "#4d7c0f", "warning": "#b26a00", "error": "#c62828"}
 
 
 class ToneDelegate(QStyledItemDelegate):

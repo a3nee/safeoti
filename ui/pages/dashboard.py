@@ -31,9 +31,10 @@ from ui.common import PAGE_MARGINS, PAGE_SPACING, PageBase, StatCard, fmt_number
 
 HISTORY_SECONDS = 60
 
-# Tema monocromático: primeira série a preto contínuo, segunda a cinzento tracejado.
-COLOR_MAIN = "#111111"
-COLOR_SECOND = "#8a8a8a"
+# Os gráficos são ecrãs grafite (cores fixas nos dois temas): primeira série a
+# lima contínua, segunda a cinza-claro tracejado.
+COLOR_MAIN = theme.LIME
+COLOR_SECOND = theme.SCREEN_SOFT
 
 pg.setConfigOptions(antialias=True)
 
@@ -44,8 +45,9 @@ pg.setConfigOptions(antialias=True)
 class MiniBar(QWidget):
     """Barra fina de percentagem, desenhada à mão (mais leve e limpa que QProgressBar)."""
 
-    def __init__(self, height: int = 6, parent: Optional[QWidget] = None) -> None:
+    def __init__(self, height: int = 6, parent: Optional[QWidget] = None, on_screen: bool = False) -> None:
         super().__init__(parent)
+        self._on_screen = on_screen  # dentro de um mostrador grafite
         self._value = 0.0
         self._target = 0.0
         self._alert = False
@@ -75,12 +77,18 @@ class MiniBar(QWidget):
         radius = rect.height() / 2
         track = QPainterPath()
         track.addRoundedRect(rect, radius, radius)
-        painter.fillPath(track, QColor(theme.c("#eeeeee")))
+        if self._on_screen:
+            track_color = QColor(theme.GRAPHITE_3)
+            fill_color = QColor("#e5484d" if self._alert else theme.LIME)
+        else:
+            track_color = QColor(theme.c("#e3e7dc"))
+            fill_color = QColor(theme.c("#c62828" if self._alert else "#111111"))
+        painter.fillPath(track, track_color)
         if self._value > 0:
             width = max(rect.height(), rect.width() * self._value / 100)
             fill = QPainterPath()
             fill.addRoundedRect(QRectF(rect.x(), rect.y(), width, rect.height()), radius, radius)
-            painter.fillPath(fill, QColor(theme.c("#000000" if self._alert else "#111111")))
+            painter.fillPath(fill, fill_color)
         painter.end()
 
 
@@ -143,13 +151,13 @@ class ChartCard(QFrame):
     def __init__(self, title: str, unit: str, fixed_max: Optional[float] = None,
                  parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
-        self.setObjectName("Card")
+        self.setObjectName("Monitor")
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(18, 16, 14, 10)
         layout.setSpacing(8)
         header = QHBoxLayout()
-        title_label = QLabel(f"{title}  <span style='color:#a3a3a3;font-weight:400'>{unit}</span>")
+        title_label = QLabel(f"{title}  <span style='color:{theme.SCREEN_MUTED};font-weight:400'>{unit}</span>")
         title_label.setObjectName("ChartTitle")
         title_label.setTextFormat(Qt.RichText)
         self.legend = QLabel()
@@ -160,7 +168,7 @@ class ChartCard(QFrame):
         header.addWidget(self.legend)
         layout.addLayout(header)
 
-        self.plot = pg.PlotWidget(background=theme.c("#ffffff"))
+        self.plot = pg.PlotWidget(background=theme.GRAPHITE)
         self.plot.setFixedHeight(170)
         self.plot.setMenuEnabled(False)
         self.plot.setMouseEnabled(x=False, y=False)
@@ -168,13 +176,13 @@ class ChartCard(QFrame):
         self.plot.setFrameShape(QFrame.NoFrame)
         item = self.plot.getPlotItem()
         item.setContentsMargins(0, 0, 0, 0)
-        item.showGrid(x=False, y=True, alpha=0.07)
-        tick_font = QFont()
+        item.showGrid(x=True, y=True, alpha=0.10)
+        tick_font = QFont(theme.MONO_FONT)
         tick_font.setPointSize(8)
         for name in ("left", "bottom"):
             axis = self.plot.getAxis(name)
-            axis.setPen(pg.mkPen(theme.c("#ececec")))
-            axis.setTextPen(pg.mkPen(theme.c("#9a9a9a")))
+            axis.setPen(pg.mkPen(theme.GRAPHITE_3))
+            axis.setTextPen(pg.mkPen(theme.SCREEN_MUTED))
             axis.setStyle(tickFont=tick_font, tickLength=0, tickTextOffset=6)
         self.plot.getAxis("left").enableAutoSIPrefix(False)
         self.plot.getAxis("left").setWidth(42)
@@ -190,10 +198,12 @@ class ChartCard(QFrame):
         layout.addWidget(self.plot)
 
     def add_curve(self, color: str, fill: bool = False, dashed: bool = False) -> pg.PlotDataItem:
-        pen = pg.mkPen(color=color, width=1.8, style=Qt.DashLine if dashed else Qt.SolidLine)
+        pen = pg.mkPen(color=color, width=2.0, style=Qt.DashLine if dashed else Qt.SolidLine)
         kwargs = {"pen": pen}
         if fill:
-            kwargs.update(fillLevel=0, brush=pg.mkBrush("#00000010"))
+            glow = QColor(color)
+            glow.setAlpha(34)
+            kwargs.update(fillLevel=0, brush=pg.mkBrush(glow))
         return self.plot.plot([], [], **kwargs)
 
 
@@ -202,10 +212,10 @@ def _legend(items) -> str:
     parts = []
     for label, value, dashed in items:
         mark = "┅" if dashed else "━"
-        color = theme.c(COLOR_SECOND if dashed else COLOR_MAIN)
+        color = COLOR_SECOND if dashed else COLOR_MAIN
         parts.append(
-            f"<span style='color:{color}'>{mark}</span>&nbsp;<span style='color:#8a8a8a'>{label}</span>"
-            f"&nbsp;<b style='color:#111111'>{value}</b>"
+            f"<span style='color:{color}'>{mark}</span>&nbsp;<span style='color:{theme.SCREEN_MUTED}'>{label}</span>"
+            f"&nbsp;<b style='color:{theme.SCREEN_TEXT}'>{value}</b>"
         )
     return "&nbsp;&nbsp;&nbsp;&nbsp;".join(parts)
 
@@ -258,24 +268,31 @@ class DashboardPage(PageBase):
         hero.setSpacing(18)
         self._header = page_header(tr("Painel"), tr("Estado do sistema em tempo real."))
         hero.addWidget(self._header, 1)
+        # Mostrador vital: anéis de carga e legenda num ecrã grafite.
+        vital = QFrame()
+        vital.setObjectName("Monitor")
+        vital_layout = QHBoxLayout(vital)
+        vital_layout.setContentsMargins(18, 10, 10, 10)
+        vital_layout.setSpacing(16)
         self.rings_legend = QLabel("")
         self.rings_legend.setObjectName("RingsLegend")
         self.rings_legend.setTextFormat(Qt.RichText)
         self.rings = LoadRings()
         self.rings.setToolTip(tr("Anéis de carga: processador (fora), memória (meio) e ocupação do disco do sistema (dentro)."))
-        hero.addWidget(self.rings_legend, 0, Qt.AlignVCenter)
-        hero.addWidget(self.rings, 0, Qt.AlignVCenter)
+        vital_layout.addWidget(self.rings_legend, 0, Qt.AlignVCenter)
+        vital_layout.addWidget(self.rings, 0, Qt.AlignVCenter)
+        hero.addWidget(vital, 0, Qt.AlignVCenter)
         layout.addLayout(hero)
 
         # Cartões de resumo
         self.cards_grid = QGridLayout()
         self.cards_grid.setSpacing(14)
-        self.card_cpu = StatCard(tr("Processador"))
-        self.card_ram = StatCard(tr("Memória"))
-        self.card_disk = StatCard(tr("Leitura do disco"))
-        self.card_net = StatCard(tr("Download"))
-        self.cpu_bar = MiniBar(4)
-        self.ram_bar = MiniBar(4)
+        self.card_cpu = StatCard(tr("Processador"), monitor=True)
+        self.card_ram = StatCard(tr("Memória"), monitor=True)
+        self.card_disk = StatCard(tr("Leitura do disco"), monitor=True)
+        self.card_net = StatCard(tr("Download"), monitor=True)
+        self.cpu_bar = MiniBar(4, on_screen=True)
+        self.ram_bar = MiniBar(4, on_screen=True)
         self.card_cpu.layout().addSpacing(6)
         self.card_cpu.layout().addWidget(self.cpu_bar)
         self.card_ram.layout().addSpacing(6)
